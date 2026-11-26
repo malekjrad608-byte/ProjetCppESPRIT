@@ -88,6 +88,7 @@ public:
     QString floorShort() const;  // "RDC", "Étage 1"
     QString iconName() const;
     bool isUrgentType() const;   // blocs et isolement : nettoyage prioritaire
+    int dureeNettoyage() const;  // duree estimee du nettoyage en minutes (selon le type)
 
     static QStringList types();
 

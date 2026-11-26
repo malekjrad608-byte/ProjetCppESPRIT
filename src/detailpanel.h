@@ -46,10 +46,10 @@ private:
     QLabel *m_specialty;
     QLabel *m_service;
 
-    QPushButton *m_btnMain;    // "Affecter un animal" ou "Nettoyage terminé"
-    QPushButton *m_btnFree;
-    QPushButton *m_btnClean;
+    QPushButton *m_btnMain;    // toujours "Affecter un animal"
+    QPushButton *m_btnFree;    // "Retirer (−1)"
+    QPushButton *m_btnClean;   // UN seul bouton nettoyage : "Signaler à nettoyer" ou "Nettoyage terminé"
+    QLabel *m_cleanHint;       // phrase affichee a la place du bouton quand il n'a pas de sens
     QPushButton *m_btnEdit;
     QPushButton *m_btnDelete;
-    bool m_mainCleans = false; // true : le bouton principal termine le nettoyage
 };

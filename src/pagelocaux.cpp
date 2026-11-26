@@ -145,7 +145,7 @@ QLayout *PageLocaux::buildHeader()
     // droite : deux rangees de boutons
     m_btnSmart = makeButton(QStringLiteral("Affectation intelligente"), "sparkle", "ghost");
     m_btnAdd = makeButton(QStringLiteral("Ajouter un local"), "plus", "primary");
-    m_btnPdf = makeButton(QStringLiteral("Rapport nettoyage PDF"), "download", "ghost");
+    m_btnPdf = makeButton(QStringLiteral("Fiche nettoyage PDF"), "download", "ghost");
     m_btnMap = makeButton(QStringLiteral("Plan de la clinique"), "map", "ghost");
     m_btnStats = makeButton(QStringLiteral("Voir les statistiques"), "chart", "ghost");
 
@@ -306,7 +306,7 @@ QLayout *PageLocaux::buildBody()
     rightScroll->setWidgetResizable(true);
     rightScroll->setFrameShape(QFrame::NoFrame);
     rightScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    rightScroll->setFixedWidth(356);
+    rightScroll->setFixedWidth(410);   // assez large pour que le texte du panneau ne soit jamais coupe
 
     auto *rightWidget = new QWidget;
     auto *rv = new QVBoxLayout(rightWidget);
@@ -730,8 +730,8 @@ void PageLocaux::openSmartAssign()
 void PageLocaux::exportPdf()
 {
     const QString def = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
-                        + "/rapport-nettoyage-" + QDate::currentDate().toString("yyyy-MM-dd") + ".pdf";
-    QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Enregistrer le rapport de nettoyage"),
+                        + "/fiche-nettoyage-" + QDate::currentDate().toString("yyyy-MM-dd") + ".pdf";
+    QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Enregistrer la fiche de nettoyage"),
                                                 def, QStringLiteral("Fichier PDF (*.pdf)"));
     if (path.isEmpty())
         return;
@@ -742,6 +742,6 @@ void PageLocaux::exportPdf()
         QMessageBox::warning(this, QStringLiteral("ANIWORLD"), err);
         return;
     }
-    m_toast->showMessage(QStringLiteral("Rapport PDF généré"));
+    m_toast->showMessage(QStringLiteral("Fiche de nettoyage PDF générée"));
     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }

@@ -5,9 +5,10 @@
 
 namespace PdfReport {
 
-// Rapport destine au personnel de nettoyage :
-// locaux a nettoyer classes par priorite, avec case "Fait" et remarques,
-// puis liste des locaux propres. Retourne false (et un message) en cas d'erreur.
+// Fiche de travail pour l'agent de nettoyage :
+// locaux a nettoyer dans l'ordre de passage (bloc operatoire, bloquants, par etage,
+// isolement en dernier), protocole et duree par type, case "Fait", heure, remarque.
+// Retourne false (et un message) en cas d'erreur.
 bool generate(const QList<Local> &locaux, const QString &path, QString *error = nullptr);
 
 }

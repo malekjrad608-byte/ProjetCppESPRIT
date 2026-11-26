@@ -122,6 +122,16 @@ bool Local::isUrgentType() const
     return type == "Chirurgie" || type == "Isolement";
 }
 
+int Local::dureeNettoyage() const
+{
+    if (type == "Chirurgie" || type == "Isolement") return 30;
+    if (type == "Pension")                         return 25;
+    if (type == "Hospitalisation")                 return 20;
+    if (type == "Laboratoire" || type == "Imagerie") return 15;
+    if (type == "Consultation")                    return 10;
+    return 15;
+}
+
 QStringList Local::types()
 {
     return { "Consultation", "Chirurgie", "Hospitalisation", "Pension",

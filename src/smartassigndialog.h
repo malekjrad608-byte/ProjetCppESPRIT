@@ -24,6 +24,8 @@ private:
     QComboBox *m_species;
     QComboBox *m_need;
     QCheckBox *m_urgent;
+    QCheckBox *m_contagious;
+    bool m_autoChecked = false;   // case cochee automatiquement par le besoin "Maladie contagieuse"
     QVBoxLayout *m_results;
     QVariantAnimation *m_anim = nullptr;
     int m_assignedId = 0;
