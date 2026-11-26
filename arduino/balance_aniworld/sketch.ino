@@ -1,81 +1,110 @@
-// ANIWORLD - Balance connectee, demonstration Wokwi (capteur 5 kg).
-// Sur le montage reel, calibrer CALIBRATION avec une masse connue.
-#include <Wire.h>
-#include <LiquidCrystal_I2C.h>
 #include <HX711.h>
+#include <LiquidCrystal_I2C.h>
+#include <Wire.h>
+#include <math.h>
 
 HX711 balance;
 LiquidCrystal_I2C lcd(0x27, 16, 2);
-const byte TARE = 4, MESURE = 5, LED_OK = 6, BUZZER = 7;
-const float CALIBRATION = 420.0; // Wokwi: 2100 points pour 5 kg
-float historique[6] = {};
-byte nombre = 0, position = 0;
-unsigned long derniereLecture = 0, dernierBouton = 0, messageJusqua = 0;
-bool tareAvant = HIGH, mesureAvant = HIGH, stable = false;
-float poids = 0;
 
-void ligne(byte numero, const char *texte) {
-  lcd.setCursor(0, numero);
-  lcd.print("                ");
-  lcd.setCursor(0, numero); lcd.print(texte);
+const byte boutonTare = 4, boutonMesure = 5, ledStable = 6, buzzer = 7;
+const float pointsParKg = 420.0;
+long mesures[6];
+byte compteur = 0, indexMesure = 0;
+long poidsGrammes = 0, poidsAffiche = -999999;
+bool stable = false, stableAffiche = false, tarePressee = false, mesurePressee = false;
+unsigned long dernierEchantillon = 0, debutMessage = 0;
+bool messageActif = false;
+
+void effacerLigne(byte ligne) {
+  lcd.setCursor(0, ligne);
+  lcd.print(F("                "));
+  lcd.setCursor(0, ligne);
+}
+
+void message(const __FlashStringHelper *texte) {
+  effacerLigne(1);
+  lcd.print(texte);
+  debutMessage = millis();
+  messageActif = true;
+}
+
+bool mesureValide() {
+  return stable && poidsGrammes > 0 && poidsGrammes <= 5000;
 }
 
 void setup() {
   Serial.begin(115200);
-  pinMode(TARE, INPUT_PULLUP); pinMode(MESURE, INPUT_PULLUP);
-  pinMode(LED_OK, OUTPUT); pinMode(BUZZER, OUTPUT);
-  lcd.init(); lcd.backlight();
-  ligne(0, "ANIWORLD BALANCE"); ligne(1, "Capteur 0 - 5 kg");
-  balance.begin(2, 3); // DT, SCK
-  balance.set_scale(CALIBRATION);
-  balance.set_offset(0); // Zero de la simulation; bouton TARE pour le montage reel
-  Serial.println("ANIWORLD | Balance 5 kg | TARE=vert, MESURER=bleu");
-  Serial.println("Cliquer le capteur HX711 pour modifier la charge simulee.");
-  Serial.println("Les mesures sont envoyees au moniteur serie, pas encore a Oracle.");
+  pinMode(boutonTare, INPUT_PULLUP);
+  pinMode(boutonMesure, INPUT_PULLUP);
+  pinMode(ledStable, OUTPUT);
+  pinMode(buzzer, OUTPUT);
+  lcd.init();
+  lcd.backlight();
+  lcd.print(F("ANIWORLD BALANCE"));
+  balance.begin(2, 3);
+  balance.set_scale(pointsParKg);
+  balance.set_offset(0);
+  Serial.println(F("ANIWORLD | Balance 5 kg"));
 }
 
 void loop() {
-  bool t = digitalRead(TARE), m = digitalRead(MESURE);
-  if (millis() - dernierBouton > 180) {
-    if (t == LOW && tareAvant == HIGH && balance.is_ready()) {
-      balance.tare(5); nombre = 0; position = 0; stable = false;
-      digitalWrite(LED_OK, LOW); dernierBouton = millis();
-      ligne(1, "TARE effectuee"); messageJusqua = millis() + 1200;
-      Serial.println("EVENT,TARE"); tone(BUZZER, 1000, 80);
+  if (millis() - dernierEchantillon >= 180 && balance.is_ready()) {
+    dernierEchantillon = millis();
+    poidsGrammes = lround(balance.get_units() * 1000.0);
+    mesures[indexMesure] = poidsGrammes;
+    indexMesure = (indexMesure + 1) % 6;
+    if (compteur < 6) ++compteur;
+    long bas = mesures[0], haut = mesures[0];
+    for (byte i = 1; i < compteur; ++i) {
+      bas = min(bas, mesures[i]);
+      haut = max(haut, mesures[i]);
     }
-    if (m == LOW && mesureAvant == HIGH) {
-      dernierBouton = millis();
-      if (stable && poids > 0.01 && poids <= 5.0) {
-        Serial.print("MEASURE_KG,"); Serial.println(poids, 3);
-        ligne(1, "Mesure envoyee"); tone(BUZZER, 1800, 100);
-      } else {
-        ligne(1, "Attendre / poser"); tone(BUZZER, 300, 150);
+    stable = compteur == 6 && haut - bas < 20;
+    digitalWrite(ledStable, mesureValide());
+    if (poidsAffiche != poidsGrammes || stableAffiche != stable ||
+        (messageActif && millis() - debutMessage >= 1500)) {
+      effacerLigne(0);
+      lcd.print(F("Poids: "));
+      lcd.print(poidsGrammes / 1000.0, 3);
+      lcd.print(F(" kg"));
+      if (!messageActif || millis() - debutMessage >= 1500) {
+        messageActif = false;
+        effacerLigne(1);
+        if (poidsGrammes < 0) lcd.print(F("Refaire la tare"));
+        else if (poidsGrammes == 0) lcd.print(F("Poser un objet"));
+        else if (poidsGrammes > 5000) lcd.print(F("Hors capacite"));
+        else lcd.print(stable ? F("STABLE: MESURER") : F("Stabilisation"));
       }
-      messageJusqua = millis() + 1500;
+      if (poidsAffiche != poidsGrammes || stableAffiche != stable) {
+        Serial.print(F("WEIGHT_KG,"));
+        Serial.print(poidsGrammes / 1000.0, 3);
+        Serial.println(stable ? F(",STABLE") : F(",MOVING"));
+      }
+      poidsAffiche = poidsGrammes;
+      stableAffiche = stable;
     }
   }
-  tareAvant = t; mesureAvant = m;
-
-  if (millis() - derniereLecture < 200 || !balance.is_ready()) return;
-  derniereLecture = millis();
-  poids = balance.get_units(1);
-  if (abs(poids) < 0.005) poids = 0;
-  historique[position] = poids; position = (position + 1) % 6;
-  if (nombre < 6) ++nombre;
-  float minimum = historique[0], maximum = historique[0];
-  for (byte i = 1; i < nombre; ++i) {
-    minimum = min(minimum, historique[i]); maximum = max(maximum, historique[i]);
+  const bool tare = digitalRead(boutonTare) == LOW;
+  const bool mesure = digitalRead(boutonMesure) == LOW;
+  if (tare && !tarePressee) {
+    balance.tare(3);
+    compteur = indexMesure = 0;
+    stable = false;
+    digitalWrite(ledStable, LOW);
+    message(F("Tare effectuee"));
+    Serial.println(F("EVENT,TARE"));
+    tone(buzzer, 1000, 80);
+  } else if (mesure && !mesurePressee) {
+    if (mesureValide()) {
+      Serial.print(F("MEASURE_KG,"));
+      Serial.println(poidsGrammes / 1000.0, 3);
+      message(F("Mesure envoyee"));
+      tone(buzzer, 1800, 100);
+    } else {
+      message(F("Attendre / poser"));
+    }
   }
-  stable = nombre == 6 && maximum - minimum < 0.02;
-  digitalWrite(LED_OK, stable && poids > 0.01 && poids <= 5.0);
-  char valeur[10], texte[17]; dtostrf(poids, 6, 3, valeur);
-  snprintf(texte, sizeof(texte), "Poids:%s kg", valeur); ligne(0, texte);
-  if (millis() >= messageJusqua) {
-    if (poids < -0.02) ligne(1, "Refaire la TARE");
-    else if (poids > 5.0) ligne(1, "Hors capacite");
-    else if (poids <= 0.01) ligne(1, "Poser un objet");
-    else ligne(1, stable ? "STABLE: MESURER" : "Stabilisation...");
-  }
-  Serial.print("WEIGHT_KG,"); Serial.print(poids, 3);
-  Serial.print(","); Serial.println(stable ? "STABLE" : "MOVING");
+  tarePressee = tare;
+  mesurePressee = mesure;
+  delay(5);
 }

@@ -46,7 +46,7 @@ private:
     QLabel *m_specialty;
     QLabel *m_service;
 
-    QPushButton *m_btnMain;    // "Affecter un animal" ou "Nettoyage terminé"
+    QPushButton *m_btnMain;
     QPushButton *m_btnFree;
     QPushButton *m_btnClean;
     QPushButton *m_btnEdit;
@@ -55,5 +55,5 @@ private:
     // confirmation de suppression affichee DANS le panneau (pas de fenetre)
     QFrame *m_confirm;
     QLabel *m_confirmText;
-    bool m_mainCleans = false; // true : le bouton principal termine le nettoyage
+    QLabel *m_cleanHint;
 };

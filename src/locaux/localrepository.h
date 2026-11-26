@@ -9,6 +9,7 @@ class LocalRepository : public QObject
     Q_OBJECT
 public:
     explicit LocalRepository(QObject *parent = nullptr, const QString &storagePath = ":memory:");
+    bool loadFailed() const { return m_loadFailed; }
     QString lastError() const { return m_error; }
     void reload() { load(); emit changed(); }
 

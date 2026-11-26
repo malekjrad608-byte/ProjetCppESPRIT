@@ -66,6 +66,7 @@ public:
   QString floorText() const;  // "Rez-de-chaussée", "Étage 1"
   QString floorShort() const; // "RDC", "Étage 1"
   QString iconName() const;
+  int dureeNettoyage() const;
   bool isUrgentType() const; // blocs et isolement : nettoyage prioritaire
 
   // suivi du nettoyage

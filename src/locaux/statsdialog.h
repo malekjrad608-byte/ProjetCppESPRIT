@@ -3,9 +3,10 @@
 #include <QList>
 #include "local.h"
 
-// Fenetre "Statistiques des locaux" (meme esprit que celle des employes) :
-// 4 tuiles colorees, tableau par type avec barres de taux, etat du nettoyage,
-// phrase de resume. S'ouvre depuis le bouton "Voir les statistiques".
+// Fenetre "Statistiques des locaux" = aide a la decision pour le responsable :
+// 4 tuiles (occupation, places libres, places bloquees, types satures),
+// donut par etat, barres par service et par etage, recommandations automatiques.
+// Le suivi du nettoyage n'est PAS ici : il est dans le rapport PDF.
 class StatsDialog : public QDialog
 {
 public:

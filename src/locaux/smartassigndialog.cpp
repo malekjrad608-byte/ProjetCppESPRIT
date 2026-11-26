@@ -12,6 +12,8 @@
 #include <QLabel>
 #include <QPainter>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
 
@@ -110,9 +112,12 @@ SmartAssignDialog::SmartAssignDialog(LocalRepository *repo, QWidget *parent)
     addField(QStringLiteral("Espèce de l'animal"), m_species);
     addField(QStringLiteral("Besoin"), m_need);
     m_urgent = new QCheckBox(QStringLiteral("Urgence"));
+    m_contagious = new QCheckBox(QStringLiteral("Maladie contagieuse"));
+    m_contagious->setToolTip(QStringLiteral("Un animal contagieux va uniquement en Isolement"));
     auto *urgBox = new QVBoxLayout;
-    urgBox->addSpacing(22);
+    urgBox->setSpacing(4);
     urgBox->addWidget(m_urgent);
+    urgBox->addWidget(m_contagious);
     form->addLayout(urgBox);
     root->addLayout(form);
 
@@ -121,7 +126,11 @@ SmartAssignDialog::SmartAssignDialog(LocalRepository *repo, QWidget *parent)
     m_results = new QVBoxLayout(content);
     m_results->setContentsMargins(0, 0, 0, 0);
     m_results->setSpacing(12);
-    root->addWidget(content, 1);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidget(content);
+    root->addWidget(scroll, 1);
 
     // fermer
     auto *btns = new QHBoxLayout;
@@ -138,6 +147,7 @@ SmartAssignDialog::SmartAssignDialog(LocalRepository *repo, QWidget *parent)
     connect(m_species, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { rebuild(); });
     connect(m_need, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { rebuild(); });
     connect(m_urgent, &QCheckBox::toggled, this, [this] { rebuild(); });
+    connect(m_contagious, &QCheckBox::toggled, this, [this] { rebuild(); });
 
     rebuild();
 }
@@ -157,30 +167,109 @@ void SmartAssignDialog::rebuild()
         delete it;
     }
 
+    // besoin "Maladie contagieuse" : la case est forcement cochee
+    const bool needIsolation = m_need->currentText().startsWith("Maladie");
+    if (needIsolation && !m_contagious->isChecked()) {
+        const QSignalBlocker block(m_contagious);
+        m_contagious->setChecked(true);
+        m_autoChecked = true;
+    } else if (!needIsolation && m_autoChecked) {      // on quitte ce besoin : on decoche
+        const QSignalBlocker block(m_contagious);
+        m_contagious->setChecked(false);
+        m_autoChecked = false;
+    }
+    m_contagious->setEnabled(!needIsolation);
+
     AssignQuery q;
     q.species = m_species->currentText();
     q.need = m_need->currentText();
     q.urgent = m_urgent->isChecked();
-    const QList<AssignSuggestion> list = SmartAssign::suggest(m_repo->all(), q, 3);
+    q.contagious = m_contagious->isChecked();
+    const AssignResult res = SmartAssign::analyse(m_repo->all(), q, 3);
+    const QList<AssignSuggestion> &list = res.suggestions;
 
     QList<ScoreBar *> bars;
 
-    if (list.isEmpty()) {
+    // petite carte d'information (rouge = rien, orange = regle appliquee)
+    auto notice = [this](const QString &icon, const QString &html, bool red) {
         auto *f = new QFrame;
         f->setObjectName("suggestCard");
-        f->setStyleSheet(QStringLiteral("#suggestCard{background:#fbe9e8;border-left:5px solid #c0504d;border-radius:10px;}"));
+        f->setStyleSheet(red
+            ? QStringLiteral("#suggestCard{background:#fbe9e8;border-left:5px solid #c0504d;border-radius:10px;}")
+            : QStringLiteral("#suggestCard{background:#fff4e2;border-left:5px solid #e09b3d;border-radius:10px;}"));
         auto *h = new QHBoxLayout(f);
-        h->setContentsMargins(18, 16, 18, 16);
+        h->setContentsMargins(18, 14, 18, 14);
         h->setSpacing(14);
         auto *ic = new QLabel;
-        ic->setPixmap(Icons::pixmap("alert", Theme::Red, 28));
-        auto *t = new QLabel(QStringLiteral("<b>Aucun local disponible</b><br>%1").arg(SmartAssign::explainNone(m_repo->all(), q)));
+        ic->setPixmap(Icons::pixmap(icon, red ? Theme::Red : Theme::OrangeText, 26));
+        auto *t = new QLabel(html);
         t->setTextFormat(Qt::RichText);
         t->setWordWrap(true);
-        t->setStyleSheet(QStringLiteral("color:#c0504d;"));
-        h->addWidget(ic);
+        t->setStyleSheet(red ? QStringLiteral("color:#c0504d;") : QStringLiteral("color:#8a5a0e;"));
+        h->addWidget(ic, 0, Qt::AlignTop);
         h->addWidget(t, 1);
         m_results->addWidget(f);
+    };
+
+    if (SmartAssign::isContagious(q) && !needIsolation)
+        notice("isolation", QStringLiteral("<b>Animal contagieux</b> : seuls les locaux d'isolement sont proposés, "
+                                           "pour protéger les autres animaux."), false);
+
+    if (list.isEmpty())
+        notice("alert", QStringLiteral("<b>Aucun local libre</b><br>%1").arg(res.none), true);
+    else if (!res.reserved.isEmpty())
+        notice("bell", QStringLiteral("<b>Place réservée aux urgences</b> : %1 n'est pas proposé.")
+                           .arg(res.reserved.join(QStringLiteral(", "))), false);
+
+    // ---- plan B : seulement quand aucun local n'est libre
+    if (list.isEmpty()) {
+        for (const AssignSuggestion &s : res.afterCleaning) {
+            auto *f = new QFrame;
+            f->setObjectName("suggestCard");
+            f->setStyleSheet(QStringLiteral("#suggestCard{background:white;border:2px dashed #e09b3d;border-radius:14px;}"));
+            auto *h = new QHBoxLayout(f);
+            h->setContentsMargins(18, 14, 18, 14);
+            h->setSpacing(16);
+            auto *ic = new QLabel;
+            ic->setPixmap(Icons::pixmap("sparkle", Theme::OrangeText, 30));
+            h->addWidget(ic, 0, Qt::AlignTop);
+            auto *col = new QVBoxLayout;
+            col->setSpacing(4);
+            auto *name = new QLabel(QStringLiteral("PLAN B · %1").arg(s.name));
+            name->setStyleSheet(QStringLiteral("font-size:16px;font-weight:700;color:#8a5a0e;"));
+            auto *where = new QLabel(QStringLiteral("%1  ·  %2  ·  libre après nettoyage (≈ %3 min)")
+                                         .arg(s.type, s.floorText).arg(s.cleaningMinutes));
+            where->setObjectName("sub");
+            auto *hint = new QLabel(QStringLiteral("Ce local est en tête de la fiche de nettoyage PDF. "
+                                                   "Quand l'agent a fini, affecte l'animal directement ici."));
+            hint->setObjectName("sub");
+            hint->setWordWrap(true);
+            col->addWidget(name);
+            col->addWidget(where);
+            col->addWidget(hint);
+            h->addLayout(col, 1);
+
+            auto *go = new QPushButton(QStringLiteral("Nettoyé → affecter ici"));
+            go->setProperty("role", "primary");
+            go->setCursor(Qt::PointingHandCursor);
+            HoverGlow::attach(go);
+            const int id = s.localId;
+            connect(go, &QPushButton::clicked, this, [this, id] {
+                const Local *cur = m_repo->find(id);
+                if (!cur)
+                    return;
+                Local l = *cur;
+                if (!l.terminerNettoyage() || !l.ajouterAnimal())   // À nettoyer -> Disponible -> Occupé
+                    return;
+                if (!m_repo->update(l))                             // enregistre dans Oracle
+                    return;
+                m_assignedId = id;
+                m_assignedName = l.getName();
+                accept();
+            });
+            h->addWidget(go, 0, Qt::AlignVCenter);
+            m_results->addWidget(f);
+        }
     }
 
     int rank = 0;

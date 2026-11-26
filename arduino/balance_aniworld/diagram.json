@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "author": "ANIWORLD",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-arduino-uno",
+      "id": "uno",
+      "top": 158,
+      "left": 8,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "hx",
+      "top": -20,
+      "left": -155,
+      "attrs": {
+        "type": "5kg"
+      }
+    },
+    {
+      "type": "wokwi-lcd1602",
+      "id": "lcd",
+      "top": -90,
+      "left": 75,
+      "attrs": {
+        "pins": "i2c"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "tare",
+      "top": 74,
+      "left": 82,
+      "attrs": {
+        "color": "green",
+        "label": "TARE",
+        "key": "T"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "measure",
+      "top": 74,
+      "left": 203,
+      "attrs": {
+        "color": "blue",
+        "label": "MESURER",
+        "key": "M"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led",
+      "top": 50,
+      "left": 334,
+      "attrs": {
+        "color": "green",
+        "label": "STABLE"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r",
+      "top": 111,
+      "left": 300,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "buzzer",
+      "top": 176,
+      "left": 360,
+      "attrs": {
+        "volume": "0.15"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "title",
+      "top": -145,
+      "left": -130,
+      "attrs": {
+        "text": "ANIWORLD  |  Balance intelligente",
+        "fontSize": "22",
+        "color": "#267a89"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "hx:VCC",
+      "uno:5V",
+      "red",
+      [
+        "h-12",
+        "v125"
+      ]
+    ],
+    [
+      "hx:GND",
+      "uno:GND.1",
+      "black",
+      [
+        "h-20",
+        "v135"
+      ]
+    ],
+    [
+      "hx:DT",
+      "uno:2",
+      "green",
+      [
+        "h-28",
+        "v145"
+      ]
+    ],
+    [
+      "hx:SCK",
+      "uno:3",
+      "orange",
+      [
+        "h-36",
+        "v155"
+      ]
+    ],
+    [
+      "lcd:VCC",
+      "uno:5V",
+      "red",
+      [
+        "h-57",
+        "v150"
+      ]
+    ],
+    [
+      "lcd:GND",
+      "uno:GND.2",
+      "black",
+      [
+        "h-65",
+        "v150"
+      ]
+    ],
+    [
+      "lcd:SDA",
+      "uno:A4",
+      "blue",
+      [
+        "h-73",
+        "v150"
+      ]
+    ],
+    [
+      "lcd:SCL",
+      "uno:A5",
+      "purple",
+      [
+        "h-81",
+        "v150"
+      ]
+    ],
+    [
+      "tare:1.l",
+      "uno:4",
+      "green",
+      []
+    ],
+    [
+      "tare:2.l",
+      "uno:GND.1",
+      "black",
+      []
+    ],
+    [
+      "measure:1.l",
+      "uno:5",
+      "blue",
+      []
+    ],
+    [
+      "measure:2.l",
+      "uno:GND.1",
+      "black",
+      []
+    ],
+    [
+      "uno:6",
+      "r:1",
+      "green",
+      []
+    ],
+    [
+      "r:2",
+      "led:A",
+      "green",
+      []
+    ],
+    [
+      "led:C",
+      "uno:GND.2",
+      "black",
+      []
+    ],
+    [
+      "buzzer:1",
+      "uno:GND.2",
+      "black",
+      []
+    ],
+    [
+      "buzzer:2",
+      "uno:7",
+      "purple",
+      []
+    ]
+  ],
+  "dependencies": {}
+}

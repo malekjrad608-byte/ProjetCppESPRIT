@@ -1,2 +1,2 @@
-HX711
+HX711 Arduino Library
 LiquidCrystal I2C

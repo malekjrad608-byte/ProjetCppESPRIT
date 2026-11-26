@@ -1576,6 +1576,15 @@ private slots:
         LocalRepository rooms(nullptr, "oracle:");
         QVERIFY(!rooms.all().isEmpty());
         LocalForm local(nullptr, &rooms);
+        auto *categories = local.findChild<QComboBox *>("localService");
+        QVERIFY(categories && categories->currentData().toInt() > 0);
+        QSqlQuery service(OracleConnection::database());
+        service.prepare("SELECT categorie, ref_service FROM service WHERE id_serv=?");
+        service.addBindValue(categories->currentData());
+        QVERIFY2(service.exec(), qPrintable(service.lastError().text()));
+        QVERIFY(service.next());
+        QCOMPARE(categories->currentText(), service.value(0).toString() + " - " + service.value(1).toString());
+        service.finish();
         checkText(&local, "localName", rooms.all().first().getName(), ValidatedField::Invalid);
         checkText(&local, "localName", "Local temporaire validation Qt", ValidatedField::Valid);
         checkText(&local, "localSpecialty", "Imagerie", ValidatedField::Valid);
@@ -1926,10 +1935,21 @@ private slots:
         LocalRepository unwritable(nullptr,blocker.fileName()+"/locaux.json"); const int count=unwritable.all().size();
         QSignalSpy changed(&unwritable,&LocalRepository::changed); QCOMPARE(unwritable.add(room),0); QCOMPARE(unwritable.all().size(),count); QCOMPARE(changed.count(),0);
         LocalRepository demo; const auto query=SmartSearch::parse("chirurgie dispo"); int matched=0;
-        for(const auto &l:demo.all()) if(query.matches(l,0)) { QCOMPARE(l.type,QString("Chirurgie")); QCOMPARE(l.state(),RoomState::Available); ++matched; }
+        for(const auto &l:demo.all()) if(query.matches(l)) { QCOMPARE(l.type,QString("Chirurgie")); QCOMPARE(l.state(),RoomState::Available); ++matched; }
         QVERIFY(matched>0);
         AssignQuery assign; assign.species="Chien"; assign.need="Chirurgie";
-        const auto suggestions=SmartAssign::suggest(demo.all(),assign); QVERIFY(!suggestions.isEmpty());
+        const auto routine=SmartAssign::analyse(demo.all(),assign);
+        QVERIFY(routine.suggestions.isEmpty());
+        QVERIFY(routine.reserved.contains("Bloc B"));
+        QVERIFY(!routine.afterCleaning.isEmpty());
+        QCOMPARE(routine.afterCleaning.first().cleaningMinutes,30);
+        assign.urgent=true;
+        const auto suggestions=SmartAssign::analyse(demo.all(),assign).suggestions; QVERIFY(!suggestions.isEmpty());
+        assign.contagious=true;
+        const auto isolation=SmartAssign::analyse(demo.all(),assign);
+        QCOMPARE(isolation.targetType,QString("Isolement"));
+        QVERIFY(!isolation.suggestions.isEmpty());
+        for(const auto &s:isolation.suggestions) QCOMPARE(s.type,QString("Isolement"));
         for(const auto &suggestion:suggestions) { auto *l=demo.find(suggestion.localId); QVERIFY(l); QVERIFY(!l->outOfService); QVERIFY(l->occupancy<l->capacity); if(l->cleaning!=CleaningState::Clean) QVERIFY(!suggestion.warnings.isEmpty()); }
         QString error; const QString output=qEnvironmentVariable("ANIWORLD_CAPTURE_DIR");
         const QString pdfPath=output.isEmpty()?folder.filePath("nettoyage.pdf"):output+"/locaux-nettoyage.pdf";
@@ -1956,7 +1976,7 @@ private slots:
         page->findChild<QLineEdit *>("locauxSearch")->clear();
         for(const QSize size:{QSize(1400,900),QSize(1100,700)}) {
             main.resize(size); QTest::qWait(450); QCOMPARE(main.size(),size);
-            for(const auto &name:{"locauxAddButton","locauxPdfButton","locauxMapButton","locauxStatisticsButton","locauxAssignButton","locauxAlertsButton"}) {
+            for(const auto &name:{"locauxAddButton","locauxPdfButton","locauxMapButton","locauxStatisticsButton","locauxAssignButton"}) {
                 auto *button=page->findChild<QPushButton *>(name); QVERIFY(button); QVERIFY(button->isVisible());
                 QVERIFY(page->rect().contains(QRect(button->mapTo(page,QPoint()),button->size())));
             }
@@ -1971,6 +1991,30 @@ private slots:
             stats=true; if(!output.isEmpty()) dialog->grab().save(output+"/locaux-statistics.png"); dialog->reject();
         } });
         page->findChild<QPushButton *>("locauxStatisticsButton")->click(); QVERIFY(stats);
+        const auto isolationRoom = std::find_if(repo->all().cbegin(),repo->all().cend(),
+            [](const Local &room) { return room.type == "Isolement"; });
+        QVERIFY(isolationRoom != repo->all().cend());
+        const int isolationId = isolationRoom->id;
+        const int previousOccupancy = isolationRoom->occupancy;
+        QTimer::singleShot(0, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            const auto close = qScopeGuard([&] { if (dialog->isVisible()) dialog->reject(); });
+            auto checks = dialog->findChildren<QCheckBox *>();
+            auto contagious = std::find_if(checks.begin(),checks.end(),
+                [](QCheckBox *box) { return box->text() == "Maladie contagieuse"; });
+            QVERIFY(contagious != checks.end());
+            (*contagious)->setChecked(true);
+            auto assignButton = [&]() -> QPushButton * {
+                for (auto *button : dialog->findChildren<QPushButton *>())
+                    if (button->isVisible() && button->text() == "Affecter ici") return button;
+                return nullptr;
+            };
+            QTRY_VERIFY(assignButton());
+            assignButton()->click();
+        });
+        page->findChild<QPushButton *>("locauxAssignButton")->click();
+        QCOMPARE(repo->find(isolationId)->occupancy,previousOccupancy + 1);
         page->findChild<QPushButton *>("locauxMapButton")->click(); QTest::qWait(40);
         auto *plan=page->findChild<PlanDialog *>(); QVERIFY(plan); QVERIFY(plan->isVisible());
         if(!output.isEmpty()) plan->grab().save(output+"/locaux-plan.png");

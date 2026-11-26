@@ -1,5 +1,4 @@
 #include "local.h"
-#include "../models/relationmodel.h"
 #include "../models/modulesupplements.h"
 #include "../database/oracleconnection.h"
 #include <QCryptographicHash>
@@ -156,6 +155,16 @@ qint64 Local::dirtyMinutes() const {
   if (!since.isValid())
     return 0;
   return qMax<qint64>(0, since.secsTo(QDateTime::currentDateTime()) / 60);
+}
+
+int Local::dureeNettoyage() const
+{
+    if (type == "Chirurgie" || type == "Isolement") return 30;
+    if (type == "Pension")                         return 25;
+    if (type == "Hospitalisation")                 return 20;
+    if (type == "Laboratoire" || type == "Imagerie") return 15;
+    if (type == "Consultation")                    return 10;
+    return 15;
 }
 
 QStringList Local::types() {
@@ -348,9 +357,14 @@ QString Local::controleSaisie() const {
  return {};
 }
 QList<QPair<int,QString>> Local::services() {
- QList<QPair<int,QString>> out;auto rows=RelationModel::afficher(RelationModel::Entity::Services);
- while (rows.next()) {
-     out.append({rows.value(0).toInt(), rows.value(1).toString()});
- }
- return out;
+    QList<QPair<int,QString>> choices;
+    QSqlQuery query(OracleConnection::database());
+    const QString sql = OracleConnection::isOracle()
+        ? QStringLiteral("SELECT id_serv, categorie, ref_service FROM service ORDER BY categorie, id_serv")
+        : QStringLiteral("SELECT id, category, name FROM services ORDER BY category, id");
+    if (query.exec(sql)) {
+        while (query.next())
+            choices.append({query.value(0).toInt(), query.value(1).toString() + " - " + query.value(2).toString()});
+    }
+    return choices;
 }

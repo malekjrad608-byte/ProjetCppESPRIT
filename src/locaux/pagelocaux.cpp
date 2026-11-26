@@ -6,8 +6,6 @@
 #include <QHideEvent>
 #include "../widgets/animatedbutton.h"
 #include "pagelocaux.h"
-#include "alerts.h"
-#include "alertsdialog.h"
 #include "cardgrid.h"
 #include "clinicmap.h"
 #include "confirmdialog.h"
@@ -64,7 +62,6 @@ PageLocaux::PageLocaux(LocalRepository *repo, QWidget *parent)
     connect(repo,&LocalRepository::storageError,this,[this](const QString &error) {
         QMessageBox::warning(this,"Sauvegarde des locaux",error);
     });
-    m_alertTimer = new QTimer(this);
 
     setupUi();
 
@@ -73,13 +70,6 @@ PageLocaux::PageLocaux(LocalRepository *repo, QWidget *parent)
         m_miniMap->setLocaux(m_repo->all());
         refresh(false);
     });
-
-    // alertes : re-evaluees toutes les 20 secondes (le temps passe !)
-    connect(m_alertTimer, &QTimer::timeout, this, [this] {
-        computeAlerts(isVisible());
-        applyAlerts();
-    });
-    m_alertTimer->start(20000);
 
     m_miniMap->setLocaux(m_repo->all());
     refresh(true);
@@ -90,7 +80,6 @@ void PageLocaux::setupUi() {
     Ui::LocauxPage ui;ui.setupUi(this);
     m_bar=ui.Locaux_m_bar;
     m_btnAdd=ui.Locaux_m_btnAdd;
-    m_btnAlerts=ui.Locaux_m_btnAlerts;
     m_btnCards=ui.Locaux_m_btnCards;
     m_btnList=ui.Locaux_m_btnList;
     m_btnMap=ui.Locaux_m_btnMap;
@@ -131,7 +120,6 @@ void PageLocaux::setupUi() {
     connect(m_chipOcc, &QPushButton::clicked, this, [this] { toggleChip(int(SmartSearch::Kw::Occupied)); });
     connect(m_chipOos, &QPushButton::clicked, this, [this] { toggleChip(int(SmartSearch::Kw::OutOfService)); });
     connect(m_chipDirty, &QPushButton::clicked, this, [this] { toggleChip(int(SmartSearch::Kw::Dirty)); });
-    connect(m_btnAlerts, &QPushButton::clicked, this, [this] { openAlerts(); });
     connect(m_btnSmart, &QPushButton::clicked, this, [this] { openSmartAssign(); });
     connect(m_btnAdd, &QPushButton::clicked, this, [this] { addLocal(); });
     connect(m_btnPdf, &QPushButton::clicked, this, [this] { exportPdf(); });
@@ -194,7 +182,7 @@ QList<Local> PageLocaux::filteredSorted() const
 
     QList<Local> out;
     for (const Local &l : m_repo->all())
-        if (q.matches(l, m_alertLevel.value(l.id)))
+        if (q.matches(l))
             out.append(l);
 
     QCollator coll;
@@ -203,30 +191,25 @@ QList<Local> PageLocaux::filteredSorted() const
     switch (m_sortCombo->currentIndex()) {
     case 1:     // nom A -> Z
         std::sort(out.begin(), out.end(), [&](const Local &a, const Local &b) {
-            return coll.compare(a.name, b.name) < 0;
+            return coll.compare(a.getName(), b.getName()) < 0;
         });
         break;
     case 2:     // remplissage (taux d'occupation)
         std::stable_sort(out.begin(), out.end(), [](const Local &a, const Local &b) {
-            const double ra = a.capacity > 0 ? double(a.occupancy) / a.capacity : 0.0;
-            const double rb = b.capacity > 0 ? double(b.occupancy) / b.capacity : 0.0;
+            const double ra = a.getCapacity() > 0 ? double(a.getOccupancy()) / a.getCapacity() : 0.0;
+            const double rb = b.getCapacity() > 0 ? double(b.getOccupancy()) / b.getCapacity() : 0.0;
             return ra > rb;
         });
         break;
-    default:    // priorite : alertes > a nettoyer (urgent d'abord, le plus ancien d'abord) > remplissage
-        std::stable_sort(out.begin(), out.end(), [this](const Local &a, const Local &b) {
-            const int la = m_alertLevel.value(a.id), lb = m_alertLevel.value(b.id);
-            if (la != lb)
-                return la > lb;
-            const bool da = a.cleaning == CleaningState::ToClean, db = b.cleaning == CleaningState::ToClean;
+    default:    // priorite : a nettoyer (urgent d'abord) > remplissage
+        std::stable_sort(out.begin(), out.end(), [](const Local &a, const Local &b) {
+            const bool da = a.getCleaning() == CleaningState::ToClean, db = b.getCleaning() == CleaningState::ToClean;
             if (da != db)
                 return da;
             if (da && a.isUrgentType() != b.isUrgentType())
                 return a.isUrgentType();
-            if (da && a.dirtyMinutes() != b.dirtyMinutes())
-                return a.dirtyMinutes() > b.dirtyMinutes();
-            const double ra = a.capacity > 0 ? double(a.occupancy) / a.capacity : 0.0;
-            const double rb = b.capacity > 0 ? double(b.occupancy) / b.capacity : 0.0;
+            const double ra = a.getCapacity() > 0 ? double(a.getOccupancy()) / a.getCapacity() : 0.0;
+            const double rb = b.getCapacity() > 0 ? double(b.getOccupancy()) / b.getCapacity() : 0.0;
             return ra > rb;
         });
         break;
@@ -236,7 +219,6 @@ QList<Local> PageLocaux::filteredSorted() const
 
 void PageLocaux::refresh(bool playIntro)
 {
-    computeAlerts(isVisible());
     if (playIntro) {
         m_tableSortCol = -1;
         m_table->horizontalHeader()->setSortIndicatorShown(false);
@@ -249,7 +231,6 @@ void PageLocaux::refresh(bool playIntro)
     for (const Local &l : list) {
         auto *c = new RoomCard(l);
         c->setSelected(l.id == m_selectedId);
-        c->setAlertLevel(m_alertLevel.value(l.id));
         connect(c, &RoomCard::clicked, this, &PageLocaux::onCardClicked);
         if (playIntro)
             c->playIntro(qMin(i, 14) * 35);
@@ -258,6 +239,13 @@ void PageLocaux::refresh(bool playIntro)
     }
     m_grid->setCards(cards);
     updateTable(list);
+    if (m_repo->loadFailed())
+        m_empty->setText(m_repo->lastError());
+    else if (m_repo->all().isEmpty())
+        m_empty->setText(tr("Aucun local pour le moment. Cliquez sur « Ajouter un local »."));
+    else
+        m_empty->setText(tr("Aucun local ne correspond à la recherche."));
+    m_empty->setWordWrap(true);
     m_empty->setVisible(list.isEmpty());
     updateQueryHint();
     m_count->setText(QStringLiteral("%1 / %2 locaux").arg(list.size()).arg(m_repo->all().size()));
@@ -506,16 +494,6 @@ void PageLocaux::openPlan()
     m_plan->show();
 }
 
-void PageLocaux::openAlerts()
-{
-    AlertsDialog dlg(m_repo->all(), this);
-    const bool accepted = (dlg.exec() == QDialog::Accepted);
-    computeAlerts(false);     // le seuil a peut-etre change
-    applyAlerts();
-    if (accepted && dlg.selectedLocalId() > 0)
-        selectRoom(dlg.selectedLocalId());
-}
-
 void PageLocaux::openSmartAssign()
 {
     SmartAssignDialog dlg(m_repo, this);
@@ -542,65 +520,6 @@ void PageLocaux::exportPdf()
     }
     m_toast->showMessage(QStringLiteral("Rapport PDF généré"));
     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
-}
-
-// ================================================================ alertes automatiques
-
-void PageLocaux::computeAlerts(bool notify)
-{
-    const QList<Alert> alerts = AlertEngine::evaluate(m_repo->all());
-    m_alertLevel.clear();
-    m_alertTexts.clear();
-
-    QSet<QString> keys;
-    QStringList newTitles;
-    int crit = 0, warn = 0;
-    for (const Alert &a : alerts) {
-        keys.insert(a.key);
-        if (a.level == Alert::Critical)
-            ++crit;
-        else if (a.level == Alert::Warning)
-            ++warn;
-        if (a.localId > 0) {
-            m_alertLevel[a.localId] = qMax(m_alertLevel.value(a.localId), int(a.level));
-            m_alertTexts[a.localId] << a.shortText;
-        }
-        if (a.level >= Alert::Warning && !m_knownAlertKeys.contains(a.key))
-            newTitles << a.title;
-    }
-
-    if (notify) {
-        if (!m_alertsReady) {
-            if (crit + warn > 0)
-                m_toast->showMessage(QStringLiteral("%1 alerte(s) à traiter dans les locaux").arg(crit + warn));
-        } else if (!newTitles.isEmpty()) {
-            QString msg = QStringLiteral("Nouvelle alerte : ") + newTitles.first();
-            if (newTitles.size() > 1)
-                msg += QStringLiteral(" (+%1)").arg(newTitles.size() - 1);
-            m_toast->showMessage(msg);
-        }
-    }
-    m_alertsReady = true;
-    m_knownAlertKeys = keys;
-
-    // bouton "Alertes" : rouge s'il y a du critique, orange sinon
-    const int n = crit + warn;
-    m_btnAlerts->setText(n > 0 ? QStringLiteral("Alertes (%1)").arg(n) : QStringLiteral("Alertes"));
-    const QString level = crit > 0 ? QStringLiteral("critical") : warn > 0 ? QStringLiteral("warning") : QStringLiteral("none");
-    if (m_btnAlerts->property("alert").toString() != level) {
-        m_btnAlerts->setProperty("alert", level);
-        const QColor ic = crit > 0 ? Theme::Red : warn > 0 ? Theme::OrangeText : Theme::TealDark;
-        m_btnAlerts->setIcon(Icons::icon("bell", ic, 16));
-        m_btnAlerts->style()->unpolish(m_btnAlerts);
-        m_btnAlerts->style()->polish(m_btnAlerts);
-    }
-}
-
-void PageLocaux::applyAlerts()
-{
-    for (RoomCard *c : m_grid->cards())
-        c->setAlertLevel(m_alertLevel.value(c->localId()));
-    showDetail();
 }
 
 void PageLocaux::focusSearch() { m_search->setFocus(); m_search->selectAll(); }

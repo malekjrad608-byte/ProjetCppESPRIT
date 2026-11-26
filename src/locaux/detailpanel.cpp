@@ -328,10 +328,11 @@ DetailPanel::DetailPanel(QWidget *parent) : QFrame(parent)
     g->setVerticalSpacing(6);
     auto *k1 = new QLabel(QStringLiteral("Spécialité"));
     k1->setObjectName("key");
-    auto *k2 = new QLabel(QStringLiteral("Service"));
+    auto *k2 = new QLabel(QStringLiteral("Catégorie"));
     k2->setObjectName("key");
     m_specialty = new QLabel;
     m_service = new QLabel;
+    m_specialty->setWordWrap(true);
     m_specialty->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_service->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_service->setWordWrap(true);
@@ -343,18 +344,38 @@ DetailPanel::DetailPanel(QWidget *parent) : QFrame(parent)
     cv->addLayout(g);
 
     // boutons
+    //   ligne 1 : Affecter un animal (toute la largeur)
+    //   ligne 2 : Retirer (−1) | Modifier
+    //   ligne 3 : bouton nettoyage (toute la largeur) OU une phrase d'aide
+    //   ligne 4 : Supprimer (action dangereuse en dernier)
     m_btnMain = makeButton(QStringLiteral("Affecter un animal"), "", "primary");
+    m_btnMain->setIcon(QIcon(Icons::paw(Qt::white, 16)));
     m_btnFree = makeButton(QStringLiteral("Retirer (−1)"), "", "ghost");
     m_btnClean = makeButton(QStringLiteral("Signaler à nettoyer"), "sparkle", "ghost");
     m_btnEdit = makeButton(QStringLiteral("Modifier"), "edit", "ghost");
     m_btnDelete = makeButton(QStringLiteral("Supprimer"), "trash", "softdanger");
+
+    // les boutons ne doivent jamais elargir le panneau (sinon le texte est coupe a gauche)
+    for (QPushButton *b : { m_btnMain, m_btnFree, m_btnClean, m_btnEdit, m_btnDelete })
+        b->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+
+    m_cleanHint = new QLabel;
+    m_cleanHint->setObjectName("sub");
+    m_cleanHint->setWordWrap(true);
+    m_cleanHint->setAlignment(Qt::AlignCenter);
+    m_cleanHint->setStyleSheet(QStringLiteral(
+        "background:#f6fafb;border:1px dashed #d5e3e7;border-radius:10px;padding:9px;"));
+
     auto *bl = new QGridLayout;
     bl->setSpacing(8);
     bl->addWidget(m_btnMain, 0, 0, 1, 2);
     bl->addWidget(m_btnFree, 1, 0);
-    bl->addWidget(m_btnClean, 1, 1);
-    bl->addWidget(m_btnEdit, 2, 0);
-    bl->addWidget(m_btnDelete, 2, 1);
+    bl->addWidget(m_btnEdit, 1, 1);
+    bl->addWidget(m_btnClean, 2, 0, 1, 2);
+    bl->addWidget(m_cleanHint, 2, 0, 1, 2);
+    bl->addWidget(m_btnDelete, 3, 0, 1, 2);
+    bl->setColumnStretch(0, 1);
+    bl->setColumnStretch(1, 1);
     cv->addSpacing(4);
     cv->addLayout(bl);
 
@@ -390,12 +411,7 @@ DetailPanel::DetailPanel(QWidget *parent) : QFrame(parent)
     v->addWidget(m_content);
     v->addStretch();
 
-    connect(m_btnMain, &QPushButton::clicked, this, [this] {
-        if (m_mainCleans)
-            emit cleanRequested();      // "Nettoyage terminé"
-        else
-            emit assignRequested();     // "Affecter un animal"
-    });
+    connect(m_btnMain, &QPushButton::clicked, this, &DetailPanel::assignRequested);
     connect(m_btnFree, &QPushButton::clicked, this, &DetailPanel::freeRequested);
     connect(m_btnClean, &QPushButton::clicked, this, &DetailPanel::cleanRequested);
     connect(m_btnEdit, &QPushButton::clicked, this, &DetailPanel::editRequested);
@@ -467,35 +483,49 @@ void DetailPanel::setLocal(const Local *l)
             service = sv.second;
     m_service->setText(service);
 
-    // ---- boutons : chaque action n'est possible que si elle a un sens
-    m_mainCleans = (etat == Local::ANettoyer);
-    if (m_mainCleans) {
-        m_btnMain->setText(QStringLiteral("Nettoyage terminé"));
-        m_btnMain->setIcon(Icons::icon("check", Qt::white, 16));
-        setRole(m_btnMain, "success");
-        m_btnMain->setEnabled(true);
-        m_btnMain->setToolTip(QStringLiteral("Le local redevient disponible"));
-    } else {
-        m_btnMain->setText(QStringLiteral("Affecter un animal"));
-        m_btnMain->setIcon(QIcon(Icons::paw(Qt::white, 16)));
-        setRole(m_btnMain, "primary");
-        m_btnMain->setEnabled(l->peutRecevoirAnimal());
-        m_btnMain->setToolTip(l->peutRecevoirAnimal() ? QString()
-            : etat == Local::HorsService ? QStringLiteral("Le local est hors service")
-                                         : QStringLiteral("Le local est complet"));
-    }
-
-    m_btnFree->setEnabled(occ > 0);
-    m_btnFree->setToolTip(occ > 0 ? QStringLiteral("Retire un animal ; quand le local est vide il passe « À nettoyer »")
-                                  : QStringLiteral("Aucun animal dans ce local"));
-
     // texte de la confirmation de suppression
     QString ct = QStringLiteral("« %1 » sera retiré de la liste et du plan de la clinique.").arg(l->getName());
     if (occ > 0)
         ct += QStringLiteral("\nAttention : %1 animal(aux) y sont encore affecté(s).").arg(occ);
     m_confirmText->setText(ct);
 
-    m_btnClean->setEnabled(etat == Local::Disponible);
-    m_btnClean->setToolTip(etat == Local::Disponible ? QStringLiteral("Le local passe « À nettoyer »")
-                                                     : QStringLiteral("Possible seulement quand le local est vide et disponible"));
+    // ---- boutons : chaque action n'est possible que si elle a un sens
+    // "Affecter un animal" garde toujours le meme nom ; il est grise avec une explication
+    m_btnMain->setEnabled(l->peutRecevoirAnimal());
+    m_btnMain->setToolTip(l->peutRecevoirAnimal()    ? QString()
+                          : etat == Local::HorsService ? QStringLiteral("Le local est hors service")
+                          : etat == Local::ANettoyer   ? QStringLiteral("Le local doit d'abord être nettoyé")
+                                                       : QStringLiteral("Le local est complet"));
+
+    m_btnFree->setEnabled(occ > 0);
+    m_btnFree->setToolTip(occ > 0 ? QStringLiteral("Retire un animal ; quand le local est vide il passe « À nettoyer »")
+                                  : QStringLiteral("Aucun animal dans ce local"));
+
+    // UN seul bouton nettoyage, qui change selon l'etat :
+    //   Disponible   -> "Signaler à nettoyer"
+    //   À nettoyer   -> "Nettoyage terminé" (vert)
+    //   Occupé       -> pas de bouton, une phrase explique ce qui va se passer
+    //   Hors service -> rien
+    if (etat == Local::Disponible) {
+        m_btnClean->setText(QStringLiteral("Signaler à nettoyer"));
+        m_btnClean->setIcon(Icons::icon("sparkle", Theme::TealDark, 16));
+        setRole(m_btnClean, "ghost");
+        m_btnClean->setToolTip(QStringLiteral("Le local passe « À nettoyer »"));
+        m_btnClean->show();
+        m_cleanHint->hide();
+    } else if (etat == Local::ANettoyer) {
+        m_btnClean->setText(QStringLiteral("Nettoyage terminé"));
+        m_btnClean->setIcon(Icons::icon("check", Qt::white, 16));
+        setRole(m_btnClean, "success");
+        m_btnClean->setToolTip(QStringLiteral("Le local redevient « Disponible »"));
+        m_btnClean->show();
+        m_cleanHint->hide();
+    } else if (etat == Local::Occupe) {
+        m_btnClean->hide();
+        m_cleanHint->setText(QStringLiteral("Passera « À nettoyer » quand le dernier animal sortira"));
+        m_cleanHint->show();
+    } else {
+        m_btnClean->hide();
+        m_cleanHint->hide();
+    }
 }
