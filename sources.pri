@@ -118,33 +118,12 @@ SOURCES += $$PWD/src/medical/medicalexamples.cpp
 # === INTERFACE COMMUNE : les cinq gestions dans un seul fichier Designer ===
 FORMS += $$PWD/src/mainwindow.ui
 RESOURCES += $$PWD/resources/designer.qrc
-INCLUDEPATH += $$PWD $$OUT_PWD
-UI_PYTHON_CHECK = "import sys; sys.exit(sys.version_info < (3, 9))"
-win32:UI_PROBE_OUTPUT = ">NUL 2>&1"
-else:UI_PROBE_OUTPUT = ">/dev/null 2>&1"
-for(candidate, $$list(python py python3)) {
-    system($$candidate -V $$UI_PROBE_OUTPUT):system($$candidate -c $$shell_quote($$UI_PYTHON_CHECK) $$UI_PROBE_OUTPUT) {
-        UI_PYTHON = $$candidate
-        break()
-    }
-}
-!isEmpty(UI_PYTHON) {
-    ui_pages.input = FORMS
-    ui_pages.output = ui_integrated_pages.h
-    ui_pages.commands = $$UI_PYTHON $$shell_quote($$PWD/tools/generate_integrated_ui.py) --input ${QMAKE_FILE_IN} --output ${QMAKE_FILE_OUT} --uic $$shell_quote($$[QT_INSTALL_BINS]/uic.exe)
-    ui_pages.depends = $$PWD/tools/generate_integrated_ui.py
-    ui_pages.CONFIG += target_predeps no_link
-    ui_pages.variable_out = GENERATED_FILES
-    QMAKE_EXTRA_COMPILERS += ui_pages
-} else {
-    message(Building the five integrated pages with Qt uic)
-    FORMS += $$PWD/src/forms/page_service.ui $$PWD/src/forms/page_stock.ui \
-             $$PWD/src/forms/page_employes.ui $$PWD/src/forms/page_locaux.ui \
-             $$PWD/src/forms/page_medical.ui
-    INCLUDEPATH = $$PWD/src/forms $$INCLUDEPATH
-    HEADERS += $$PWD/src/forms/ui_integrated_pages.h
-}
-DISTFILES += $$PWD/tools/generate_integrated_ui.py
+INCLUDEPATH = $$PWD/src/forms $$PWD $$OUT_PWD $$INCLUDEPATH
+FORMS += $$PWD/src/forms/page_service.ui $$PWD/src/forms/page_stock.ui \
+         $$PWD/src/forms/page_employes.ui $$PWD/src/forms/page_locaux.ui \
+         $$PWD/src/forms/page_medical.ui
+HEADERS += $$PWD/src/forms/ui_integrated_pages.h
+win32:LIBS += -lcrypt32
 
 SOURCES += $$PWD/src/database/oracleconnection.cpp
 SOURCES += $$PWD/src/database/connection.cpp

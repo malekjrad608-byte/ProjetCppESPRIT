@@ -7,12 +7,14 @@
 build*/
 debug/
 release/
-ANIWORLD/
 Makefile*
 *.o
 *.obj
 *.exe
 *.dll
+!/ANIWORLD/ANIWORLD.exe
+!/ANIWORLD/*.dll
+!/ANIWORLD/*/*.dll
 moc_*.cpp
 ui_*.h
 !src/forms/ui_integrated_pages.h

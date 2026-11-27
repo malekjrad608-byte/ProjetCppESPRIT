@@ -34,7 +34,7 @@ bool OracleConnection::open(QSqlDatabase &db, QString *error,
   // Keep the teacher's connection.cpp/.h unchanged: only its three DB
   // parameters differ.
   Connection &connection = Connection::createInstance();
-  const bool opened = connection.createConnection();
+  const bool opened = connection.createConnection(path);
   db = QSqlDatabase::database(QSqlDatabase::defaultConnection, false);
   if (!opened) {
     *error = db.lastError().text();

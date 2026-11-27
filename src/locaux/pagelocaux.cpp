@@ -1,4 +1,4 @@
-#include "ui_integrated_pages.h"
+#include "../forms/ui_integrated_pages.h"
 #include "../ui/design.h"
 #include "../database/oracleconnection.h"
 #include "../ui/motion.h"

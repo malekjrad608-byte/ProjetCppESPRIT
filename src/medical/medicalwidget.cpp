@@ -2,7 +2,7 @@
 #include <QStatusBar>
 #include "medicalwidget.h"
 #include "../ui/motion.h"
-#include "ui_integrated_pages.h"
+#include "../forms/ui_integrated_pages.h"
 #include "recordcard.h"
 #include "medicalrecorddialog.h"
 #include "medicalrecorddetailsdialog.h"

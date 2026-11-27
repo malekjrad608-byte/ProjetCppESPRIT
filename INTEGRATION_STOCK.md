@@ -10,7 +10,7 @@ Projet à ouvrir : `gestion_service.pro` dans `C:/Users/malek/Documents/gestion_
 
 ## Organisation commune
 
-`src/mainwindow.ui` est le formulaire Designer commun aux cinq gestions. Il contient ServicePage, StockPage, EmployeesPage, LocauxPage et MedicalPage. `tools/generate_integrated_ui.py` produit automatiquement les classes Ui de chaque page au lancement de qmake/make. Les fenêtres complémentaires (formulaires, statistiques, aperçu PDF) restent créées en C++.
+`src/mainwindow.ui` est le formulaire Designer commun aux cinq gestions. Il contient ServicePage, StockPage, EmployeesPage, LocauxPage et MedicalPage. `tools/generate_integrated_ui.py` permet de réexporter les pages après modification du formulaire commun. Le build compile directement les fichiers src/forms/page_*.ui avec Qt uic. Les fenêtres complémentaires (formulaires, statistiques, aperçu PDF) restent créées en C++.
 
 La navigation et les droits restent dans MainWindow. Chaque module conserve sa classe métier, ses méthodes CRUD et ses signaux/slots. `sources.pri` regroupe les sources par module. Les requêtes SQL sont dans les modèles, avec paramètres liés. La connexion Oracle est unique : `src/database/connection.h` contient les paramètres privés et `connection.cpp` ouvre le DSN commun. Les paramètres récupérés de la configuration existante n'ont pas été remplacés par ceux des projets sources.
 

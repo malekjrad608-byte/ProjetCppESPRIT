@@ -1,5 +1,41 @@
 #include "connection.h"
 
+#include "oracleconnection.h"
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSettings>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <wincrypt.h>
+#endif
+
+namespace {
+QString configuredPassword(const QSettings &settings) {
+    if (qEnvironmentVariableIsSet("ANIWORLD_ORACLE_PASSWORD"))
+        return qEnvironmentVariable("ANIWORLD_ORACLE_PASSWORD");
+#ifdef Q_OS_WIN
+    const QString name = settings.value("oracle/passwordFile").toString();
+    if (name.isEmpty()) return {};
+    QFile file(QFileInfo(settings.fileName()).dir().filePath(name));
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    QByteArray bytes = file.readAll();
+    DATA_BLOB encrypted{static_cast<DWORD>(bytes.size()), reinterpret_cast<BYTE *>(bytes.data())};
+    DATA_BLOB plain{};
+    if (CryptUnprotectData(&encrypted, nullptr, nullptr, nullptr, nullptr,
+                           CRYPTPROTECT_UI_FORBIDDEN, &plain)) {
+        const QString password = QString::fromUtf8(reinterpret_cast<const char *>(plain.pbData), plain.cbData);
+        SecureZeroMemory(plain.pbData, plain.cbData);
+        LocalFree(plain.pbData);
+        return password;
+    }
+#else
+    Q_UNUSED(settings);
+#endif
+    return {};
+}
+}
+
 // Ctor
 // Initialise l'attribut `db` avec le driver ODBC.
 // On le fait dans le constructeur pour que `db` soit stocké dans le Singleton.
@@ -26,10 +62,11 @@ Connection& Connection::createInstance() {
 }
 
 
-bool Connection::createConnection() {
-    db.setDatabaseName(qEnvironmentVariable("ANIWORLD_ORACLE_DSN", m_dsn));// saisissez le nom de votre source de données ici
-    db.setUserName(qEnvironmentVariable("ANIWORLD_ORACLE_USER", m_userName));// saisissez votre nom d'utilisateur ici
-    db.setPassword(qEnvironmentVariable("ANIWORLD_ORACLE_PASSWORD", m_password));// saisissez votre mot de passe utilisateur ici
+bool Connection::createConnection(const QString &configPath) {
+    const QSettings settings(configPath.isEmpty() ? OracleConnection::defaultConfigPath() : configPath, QSettings::IniFormat);
+    db.setDatabaseName(qEnvironmentVariable("ANIWORLD_ORACLE_DSN", settings.value("oracle/dsn", m_dsn).toString()));
+    db.setUserName(qEnvironmentVariable("ANIWORLD_ORACLE_USER", settings.value("oracle/username", m_userName).toString()));
+    db.setPassword(configuredPassword(settings));
 
     if (db.open()) {
         qDebug() << "Connexion établie";

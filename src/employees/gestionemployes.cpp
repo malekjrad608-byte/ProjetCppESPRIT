@@ -26,7 +26,7 @@
 #include <cmath>
 #include <algorithm>
 #include "employeeevaluation.h"
-#include "ui_integrated_pages.h"
+#include "../forms/ui_integrated_pages.h"
 #include "../database/oracleconnection.h"
 #include "employe.h"
 #include "../ui/relationchoices.h"

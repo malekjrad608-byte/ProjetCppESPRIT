@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0ANIWORLD\ANIWORLD.exe" --oracle
+start "" "%~dp0ANIWORLD\ANIWORLD.exe" %*

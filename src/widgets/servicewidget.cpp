@@ -1,4 +1,4 @@
-#include "ui_integrated_pages.h"
+#include "../forms/ui_integrated_pages.h"
 #include "../database/oracleconnection.h"
 #include "servicewidget.h"
 #include "servicecard.h"

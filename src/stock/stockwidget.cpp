@@ -1,5 +1,5 @@
 #include "../ui/formvalidation.h"
-#include "ui_integrated_pages.h"
+#include "../forms/ui_integrated_pages.h"
 #include "../database/oracleconnection.h"
 #include "../ui/localchoice.h"
 

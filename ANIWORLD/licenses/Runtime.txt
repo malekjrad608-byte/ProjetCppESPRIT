@@ -1,0 +1,6 @@
+Qt 6.7.3 for Windows x86-64, including Qt Base, Qt SVG, Qt Image Formats
+and Qt PDF (Qt WebEngine). Qt source archives and third-party notices:
+https://download.qt.io/archive/qt/6.7/6.7.3/submodules/
+https://doc.qt.io/qt-6.7/licenses-used-in-qt.html
+
+MinGW-w64 GCC 11.2 runtime sources: https://gcc.gnu.org/releases.html
