@@ -92,7 +92,7 @@ QString OracleConnection::diagnostic(QString *error) {
                    query.value(1).toString() + "\n";
   for (const QString &table :
        {QString("services"), QString("employes"), QString("medical_records"),
-        QString("locaux"), QString("stock_lots")}) {
+        QString("locaux"), QString("stock_lots"), QString("planning_affectations")}) {
     query.prepare("SELECT COUNT(*) FROM " + table);
     if (!query.exec() || !query.next()) {
       *error = query.lastError().text();

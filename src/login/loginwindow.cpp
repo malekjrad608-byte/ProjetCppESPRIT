@@ -603,7 +603,8 @@ void LoginWindow::handleLogin()
         return;
     }
 
-    m_role = Accounts::authenticate(user,pass);
+    QString loginError;
+    m_role = Accounts::authenticate(user,pass,&loginError);
     const bool recoveredAccount =
         m_demoMode && !m_recoveredAccount.isEmpty()
         && user.compare(m_recoveredAccount, Qt::CaseInsensitive) == 0
@@ -622,7 +623,7 @@ void LoginWindow::handleLogin()
         resetRecoveryState();
         emit loginSucceeded(user);
     } else {
-        showMessage("Invalid username or password. Please try again.", true);
+        showMessage(loginError.isEmpty() ? QStringLiteral("Invalid username or password. Please try again.") : loginError, true);
     }
 }
 

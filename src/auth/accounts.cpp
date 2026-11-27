@@ -123,9 +123,13 @@ bool Accounts::initialize(QSqlDatabase db, QString *error) {
   return true;
 }
 Accounts::Role Accounts::authenticate(const QString &username,
-                                      const QString &password) {
+                                      const QString &password, QString *error) {
+  if (error) error->clear();
   if (OracleConnection::isOracle()) {
-    for (const auto &value : localAccounts()) {
+    const auto accounts = localAccounts();
+    if (accounts.isEmpty() && error)
+      *error = QStringLiteral("Comptes Oracle de l’application introuvables ou illisibles. Copiez le fichier privé de l’équipe ici : %1").arg(localAccountsPath());
+    for (const auto &value : accounts) {
       const auto a = value.toObject();
       if (a["username"].toString().compare(username.trimmed(),
                                            Qt::CaseInsensitive) != 0)

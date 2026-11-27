@@ -1,0 +1,1917 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ui version="4.0">
+  <class>StockPage</class>
+  <widget class="QWidget" name="StockPage">
+    <property name="autoFillBackground">
+      <bool>true</bool>
+    </property>
+    <property name="minimumSize">
+      <size>
+        <width>0</width>
+        <height>0</height>
+      </size>
+    </property>
+    <property name="maximumSize">
+      <size>
+        <width>16777215</width>
+        <height>16777215</height>
+      </size>
+    </property>
+    <property name="cursor">
+      <cursorShape>ArrowCursor</cursorShape>
+    </property>
+    <property name="geometry">
+      <rect>
+        <x>0</x>
+        <y>0</y>
+        <width>640</width>
+        <height>480</height>
+      </rect>
+    </property>
+    <property name="sizePolicy">
+      <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+        <horstretch>0</horstretch>
+        <verstretch>0</verstretch>
+      </sizepolicy>
+    </property>
+    <property name="font">
+      <font />
+    </property>
+    <layout class="QVBoxLayout" name="Stock_control_1" stretch="0,0,0,1,0,0,0">
+      <property name="spacing">
+        <number>14</number>
+      </property>
+      <item>
+        <layout class="QHBoxLayout" name="Stock_control_2" stretch="0,1,0,0">
+          <property name="spacing">
+            <number>14</number>
+          </property>
+          <item>
+            <layout class="QVBoxLayout" name="Stock_control_3">
+              <property name="spacing">
+                <number>2</number>
+              </property>
+              <item>
+                <widget class="QLabel" name="Stock_control_7">
+                  <property name="minimumSize">
+                    <size>
+                      <width>0</width>
+                      <height>0</height>
+                    </size>
+                  </property>
+                  <property name="autoFillBackground">
+                    <bool>false</bool>
+                  </property>
+                  <property name="text">
+                    <string>📦  Stock</string>
+                  </property>
+                  <property name="maximumSize">
+                    <size>
+                      <width>16777215</width>
+                      <height>16777215</height>
+                    </size>
+                  </property>
+                  <property name="lineWidth">
+                    <number>1</number>
+                  </property>
+                  <property name="cursor">
+                    <cursorShape>ArrowCursor</cursorShape>
+                  </property>
+                  <property name="wordWrap">
+                    <bool>false</bool>
+                  </property>
+                  <property name="geometry">
+                    <rect>
+                      <x>0</x>
+                      <y>0</y>
+                      <width>640</width>
+                      <height>480</height>
+                    </rect>
+                  </property>
+                  <property name="styleSheet">
+                    <string notr="true">font-size: 23px; font-weight: 800; color: #225A64; background: transparent;</string>
+                  </property>
+                  <property name="sizePolicy">
+                    <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                      <horstretch>0</horstretch>
+                      <verstretch>0</verstretch>
+                    </sizepolicy>
+                  </property>
+                  <property name="midLineWidth">
+                    <number>0</number>
+                  </property>
+                  <property name="font">
+                    <font>
+                      <family>Segoe UI</family>
+                      <pointsize>-1</pointsize>
+                      <fontweight>ExtraBold</fontweight>
+                    </font>
+                  </property>
+                </widget>
+              </item>
+              <item>
+                <widget class="QLabel" name="Stock_control_8">
+                  <property name="minimumSize">
+                    <size>
+                      <width>0</width>
+                      <height>0</height>
+                    </size>
+                  </property>
+                  <property name="autoFillBackground">
+                    <bool>false</bool>
+                  </property>
+                  <property name="text">
+                    <string>Inventaire, traçabilité des lots et réapprovisionnement</string>
+                  </property>
+                  <property name="maximumSize">
+                    <size>
+                      <width>16777215</width>
+                      <height>16777215</height>
+                    </size>
+                  </property>
+                  <property name="lineWidth">
+                    <number>1</number>
+                  </property>
+                  <property name="cursor">
+                    <cursorShape>ArrowCursor</cursorShape>
+                  </property>
+                  <property name="wordWrap">
+                    <bool>false</bool>
+                  </property>
+                  <property name="geometry">
+                    <rect>
+                      <x>0</x>
+                      <y>0</y>
+                      <width>640</width>
+                      <height>480</height>
+                    </rect>
+                  </property>
+                  <property name="styleSheet">
+                    <string notr="true">font-size: 11px; color: #71878D; background: transparent;</string>
+                  </property>
+                  <property name="sizePolicy">
+                    <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                      <horstretch>0</horstretch>
+                      <verstretch>0</verstretch>
+                    </sizepolicy>
+                  </property>
+                  <property name="midLineWidth">
+                    <number>0</number>
+                  </property>
+                  <property name="font">
+                    <font>
+                      <family>Segoe UI</family>
+                      <pointsize>-1</pointsize>
+                    </font>
+                  </property>
+                </widget>
+              </item>
+              <property name="leftMargin">
+                <number>0</number>
+              </property>
+              <property name="topMargin">
+                <number>0</number>
+              </property>
+              <property name="rightMargin">
+                <number>0</number>
+              </property>
+              <property name="bottomMargin">
+                <number>0</number>
+              </property>
+            </layout>
+          </item>
+          <item>
+            <spacer>
+              <property name="sizeHint">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+              </property>
+            </spacer>
+          </item>
+          <item>
+            <widget class="QPushButton" name="stockMovementButton">
+              <property name="minimumSize">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="checked">
+                <bool>false</bool>
+              </property>
+              <property name="iconSize">
+                <size>
+                  <width>17</width>
+                  <height>17</height>
+                </size>
+              </property>
+              <property name="default">
+                <bool>false</bool>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="text">
+                <string>＋  Enregistrer un mouvement</string>
+              </property>
+              <property name="autoDefault">
+                <bool>false</bool>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>PointingHandCursor</cursorShape>
+              </property>
+              <property name="flat">
+                <bool>false</bool>
+              </property>
+              <property name="checkable">
+                <bool>false</bool>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+              <property name="role" stdset="0">
+                <string>primary</string>
+              </property>
+            </widget>
+          </item>
+          <item>
+            <widget class="QPushButton" name="stockExportButton">
+              <property name="minimumSize">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="checked">
+                <bool>false</bool>
+              </property>
+              <property name="iconSize">
+                <size>
+                  <width>17</width>
+                  <height>17</height>
+                </size>
+              </property>
+              <property name="default">
+                <bool>false</bool>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="text">
+                <string>Exporter PDF</string>
+              </property>
+              <property name="autoDefault">
+                <bool>false</bool>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>PointingHandCursor</cursorShape>
+              </property>
+              <property name="flat">
+                <bool>false</bool>
+              </property>
+              <property name="checkable">
+                <bool>false</bool>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+              <property name="icon">
+                <iconset resource="../../resources/designer.qrc">
+                  <normaloff>:/designer/stockExportButton.png</normaloff>
+                </iconset>
+              </property>
+            </widget>
+          </item>
+          <property name="leftMargin">
+            <number>0</number>
+          </property>
+          <property name="topMargin">
+            <number>0</number>
+          </property>
+          <property name="rightMargin">
+            <number>0</number>
+          </property>
+          <property name="bottomMargin">
+            <number>0</number>
+          </property>
+        </layout>
+      </item>
+      <item>
+        <layout class="QHBoxLayout" name="Stock_control_4">
+          <property name="spacing">
+            <number>14</number>
+          </property>
+          <item>
+            <widget class="QPushButton" name="stockStatisticsButton">
+              <property name="minimumSize">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="checked">
+                <bool>false</bool>
+              </property>
+              <property name="iconSize">
+                <size>
+                  <width>17</width>
+                  <height>17</height>
+                </size>
+              </property>
+              <property name="default">
+                <bool>false</bool>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="text">
+                <string>▦  Statistiques</string>
+              </property>
+              <property name="autoDefault">
+                <bool>false</bool>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>PointingHandCursor</cursorShape>
+              </property>
+              <property name="flat">
+                <bool>false</bool>
+              </property>
+              <property name="checkable">
+                <bool>false</bool>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+            </widget>
+          </item>
+          <item>
+            <spacer>
+              <property name="sizeHint">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+              </property>
+            </spacer>
+          </item>
+          <item>
+            <widget class="QPushButton" name="stockEditButton">
+              <property name="minimumSize">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="checked">
+                <bool>false</bool>
+              </property>
+              <property name="iconSize">
+                <size>
+                  <width>17</width>
+                  <height>17</height>
+                </size>
+              </property>
+              <property name="default">
+                <bool>false</bool>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="text">
+                <string>Modifier</string>
+              </property>
+              <property name="autoDefault">
+                <bool>false</bool>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>PointingHandCursor</cursorShape>
+              </property>
+              <property name="flat">
+                <bool>false</bool>
+              </property>
+              <property name="checkable">
+                <bool>false</bool>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+            </widget>
+          </item>
+          <item>
+            <widget class="QPushButton" name="stockDeleteButton">
+              <property name="minimumSize">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="checked">
+                <bool>false</bool>
+              </property>
+              <property name="iconSize">
+                <size>
+                  <width>17</width>
+                  <height>17</height>
+                </size>
+              </property>
+              <property name="default">
+                <bool>false</bool>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="text">
+                <string>Supprimer</string>
+              </property>
+              <property name="autoDefault">
+                <bool>false</bool>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>PointingHandCursor</cursorShape>
+              </property>
+              <property name="flat">
+                <bool>false</bool>
+              </property>
+              <property name="checkable">
+                <bool>false</bool>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+              <property name="role" stdset="0">
+                <string>danger</string>
+              </property>
+            </widget>
+          </item>
+          <property name="leftMargin">
+            <number>0</number>
+          </property>
+          <property name="topMargin">
+            <number>0</number>
+          </property>
+          <property name="rightMargin">
+            <number>0</number>
+          </property>
+          <property name="bottomMargin">
+            <number>0</number>
+          </property>
+        </layout>
+      </item>
+      <item>
+        <layout class="QHBoxLayout" name="Stock_control_5" stretch="1,0,0,0">
+          <property name="spacing">
+            <number>10</number>
+          </property>
+          <item>
+            <widget class="QLineEdit" name="Stock_searchLineEdit">
+              <property name="minimumSize">
+                <size>
+                  <width>0</width>
+                  <height>37</height>
+                </size>
+              </property>
+              <property name="placeholderText">
+                <string>⌕   Rechercher un article, un lot, un état...</string>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="maxLength">
+                <number>32767</number>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>IBeamCursor</cursorShape>
+              </property>
+              <property name="readOnly">
+                <bool>false</bool>
+              </property>
+              <property name="clearButtonEnabled">
+                <bool>true</bool>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+              <property name="objectName">
+                <string>stockSearch</string>
+              </property>
+            </widget>
+          </item>
+          <item>
+            <widget class="QComboBox" name="Stock_categoryFilter">
+              <property name="minimumSize">
+                <size>
+                  <width>150</width>
+                  <height>37</height>
+                </size>
+              </property>
+              <property name="currentIndex">
+                <number>0</number>
+              </property>
+              <property name="minimumContentsLength">
+                <number>0</number>
+              </property>
+              <property name="placeholderText">
+                <string />
+              </property>
+              <property name="iconSize">
+                <size>
+                  <width>16</width>
+                  <height>16</height>
+                </size>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>ArrowCursor</cursorShape>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="editable">
+                <bool>false</bool>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+              <item>
+                <property name="text">
+                  <string>Toutes les catégories</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Chiens</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Chats</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Oiseaux</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Poissons</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Rongeurs</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Matériel Clinique</string>
+                </property>
+              </item>
+              <property name="objectName">
+                <string>stockCategoryFilter</string>
+              </property>
+            </widget>
+          </item>
+          <item>
+            <widget class="QComboBox" name="Stock_sortFilter">
+              <property name="minimumSize">
+                <size>
+                  <width>190</width>
+                  <height>37</height>
+                </size>
+              </property>
+              <property name="currentIndex">
+                <number>0</number>
+              </property>
+              <property name="minimumContentsLength">
+                <number>0</number>
+              </property>
+              <property name="placeholderText">
+                <string />
+              </property>
+              <property name="iconSize">
+                <size>
+                  <width>16</width>
+                  <height>16</height>
+                </size>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>ArrowCursor</cursorShape>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="editable">
+                <bool>false</bool>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+              <item>
+                <property name="text">
+                  <string>Tri : par défaut</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Quantité : croissante</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Quantité : décroissante</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Échéance : plus proche</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Échéance : plus éloignée</string>
+                </property>
+              </item>
+              <property name="objectName">
+                <string>stockSortFilter</string>
+              </property>
+            </widget>
+          </item>
+          <item>
+            <widget class="QComboBox" name="Stock_stateFilter">
+              <property name="minimumSize">
+                <size>
+                  <width>155</width>
+                  <height>37</height>
+                </size>
+              </property>
+              <property name="currentIndex">
+                <number>0</number>
+              </property>
+              <property name="minimumContentsLength">
+                <number>0</number>
+              </property>
+              <property name="placeholderText">
+                <string />
+              </property>
+              <property name="iconSize">
+                <size>
+                  <width>16</width>
+                  <height>16</height>
+                </size>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="cursor">
+                <cursorShape>ArrowCursor</cursorShape>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="editable">
+                <bool>false</bool>
+              </property>
+              <property name="font">
+                <font />
+              </property>
+              <item>
+                <property name="text">
+                  <string>Tous les états</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Disponible</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Sous le seuil</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Échéance proche</string>
+                </property>
+              </item>
+              <item>
+                <property name="text">
+                  <string>Périmé</string>
+                </property>
+              </item>
+              <property name="objectName">
+                <string>stockStateFilter</string>
+              </property>
+            </widget>
+          </item>
+          <property name="leftMargin">
+            <number>0</number>
+          </property>
+          <property name="topMargin">
+            <number>0</number>
+          </property>
+          <property name="rightMargin">
+            <number>0</number>
+          </property>
+          <property name="bottomMargin">
+            <number>0</number>
+          </property>
+        </layout>
+      </item>
+      <item>
+        <widget class="QTableView" name="Stock_stockTable">
+          <property name="minimumSize">
+            <size>
+              <width>0</width>
+              <height>150</height>
+            </size>
+          </property>
+          <property name="iconSize">
+            <size>
+              <width>-1</width>
+              <height>-1</height>
+            </size>
+          </property>
+          <property name="autoFillBackground">
+            <bool>false</bool>
+          </property>
+          <property name="maximumSize">
+            <size>
+              <width>16777215</width>
+              <height>16777215</height>
+            </size>
+          </property>
+          <property name="alternatingRowColors">
+            <bool>true</bool>
+          </property>
+          <property name="sortingEnabled">
+            <bool>false</bool>
+          </property>
+          <property name="lineWidth">
+            <number>1</number>
+          </property>
+          <property name="showGrid">
+            <bool>true</bool>
+          </property>
+          <property name="cursor" stdset="0">
+            <cursorShape>ArrowCursor</cursorShape>
+          </property>
+          <property name="wordWrap">
+            <bool>true</bool>
+          </property>
+          <property name="geometry">
+            <rect>
+              <x>0</x>
+              <y>0</y>
+              <width>640</width>
+              <height>480</height>
+            </rect>
+          </property>
+          <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+            </sizepolicy>
+          </property>
+          <property name="midLineWidth">
+            <number>0</number>
+          </property>
+          <property name="font">
+            <font />
+          </property>
+          <attribute name="horizontalHeaderVisible">
+            <bool>false</bool>
+          </attribute>
+          <attribute name="horizontalHeaderCascadingSectionResizes">
+            <bool>false</bool>
+          </attribute>
+          <attribute name="horizontalHeaderMinimumSectionSize">
+            <number>28</number>
+          </attribute>
+          <attribute name="horizontalHeaderDefaultSectionSize">
+            <number>100</number>
+          </attribute>
+          <attribute name="horizontalHeaderHighlightSections">
+            <bool>true</bool>
+          </attribute>
+          <attribute name="horizontalHeaderShowSortIndicator" stdset="0">
+            <bool>false</bool>
+          </attribute>
+          <attribute name="horizontalHeaderStretchLastSection">
+            <bool>true</bool>
+          </attribute>
+          <attribute name="verticalHeaderVisible">
+            <bool>false</bool>
+          </attribute>
+          <attribute name="verticalHeaderCascadingSectionResizes">
+            <bool>false</bool>
+          </attribute>
+          <attribute name="verticalHeaderMinimumSectionSize">
+            <number>21</number>
+          </attribute>
+          <attribute name="verticalHeaderDefaultSectionSize">
+            <number>38</number>
+          </attribute>
+          <attribute name="verticalHeaderHighlightSections">
+            <bool>true</bool>
+          </attribute>
+          <attribute name="verticalHeaderShowSortIndicator" stdset="0">
+            <bool>false</bool>
+          </attribute>
+          <attribute name="verticalHeaderStretchLastSection">
+            <bool>false</bool>
+          </attribute>
+          <property name="objectName">
+            <string>stockTable</string>
+          </property>
+        </widget>
+      </item>
+      <item>
+        <widget class="QFrame" name="AdvancedModulesPanel">
+          <property name="minimumSize">
+            <size>
+              <width>0</width>
+              <height>0</height>
+            </size>
+          </property>
+          <property name="autoFillBackground">
+            <bool>false</bool>
+          </property>
+          <property name="maximumSize">
+            <size>
+              <width>16777215</width>
+              <height>16777215</height>
+            </size>
+          </property>
+          <property name="lineWidth">
+            <number>1</number>
+          </property>
+          <property name="cursor">
+            <cursorShape>ArrowCursor</cursorShape>
+          </property>
+          <property name="geometry">
+            <rect>
+              <x>0</x>
+              <y>0</y>
+              <width>640</width>
+              <height>480</height>
+            </rect>
+          </property>
+          <property name="styleSheet">
+            <string notr="true">QFrame#AdvancedModulesPanel { background: #FFFFFF; border: 1px solid #D8E9EC; border-radius: 9px; }</string>
+          </property>
+          <property name="sizePolicy">
+            <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+            </sizepolicy>
+          </property>
+          <property name="midLineWidth">
+            <number>0</number>
+          </property>
+          <property name="font">
+            <font>
+              <family>Segoe UI</family>
+              <pointsize>-1</pointsize>
+            </font>
+          </property>
+          <layout class="QVBoxLayout" name="Stock_control_67">
+            <property name="spacing">
+              <number>8</number>
+            </property>
+            <item>
+              <layout class="QHBoxLayout" name="Stock_control_68" stretch="0,1,0">
+                <property name="spacing">
+                  <number>8</number>
+                </property>
+                <item>
+                  <widget class="QLabel" name="Stock_control_70">
+                    <property name="minimumSize">
+                      <size>
+                        <width>0</width>
+                        <height>0</height>
+                      </size>
+                    </property>
+                    <property name="autoFillBackground">
+                      <bool>false</bool>
+                    </property>
+                    <property name="text">
+                      <string>Gestion avancée</string>
+                    </property>
+                    <property name="maximumSize">
+                      <size>
+                        <width>16777215</width>
+                        <height>16777215</height>
+                      </size>
+                    </property>
+                    <property name="lineWidth">
+                      <number>1</number>
+                    </property>
+                    <property name="cursor">
+                      <cursorShape>ArrowCursor</cursorShape>
+                    </property>
+                    <property name="wordWrap">
+                      <bool>false</bool>
+                    </property>
+                    <property name="geometry">
+                      <rect>
+                        <x>0</x>
+                        <y>0</y>
+                        <width>640</width>
+                        <height>480</height>
+                      </rect>
+                    </property>
+                    <property name="styleSheet">
+                      <string notr="true">font-size: 13px; font-weight: 800; color: #225A64; background: transparent;</string>
+                    </property>
+                    <property name="sizePolicy">
+                      <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                        <horstretch>0</horstretch>
+                        <verstretch>0</verstretch>
+                      </sizepolicy>
+                    </property>
+                    <property name="midLineWidth">
+                      <number>0</number>
+                    </property>
+                    <property name="font">
+                      <font>
+                        <family>Segoe UI</family>
+                        <pointsize>-1</pointsize>
+                        <fontweight>ExtraBold</fontweight>
+                      </font>
+                    </property>
+                  </widget>
+                </item>
+                <item>
+                  <spacer>
+                    <property name="sizeHint">
+                      <size>
+                        <width>0</width>
+                        <height>0</height>
+                      </size>
+                    </property>
+                    <property name="orientation">
+                      <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                  </spacer>
+                </item>
+                <item>
+                  <widget class="QLabel" name="Stock_control_71">
+                    <property name="minimumSize">
+                      <size>
+                        <width>0</width>
+                        <height>0</height>
+                      </size>
+                    </property>
+                    <property name="autoFillBackground">
+                      <bool>false</bool>
+                    </property>
+                    <property name="text">
+                      <string>Factures fournisseurs, alertes et commandes</string>
+                    </property>
+                    <property name="maximumSize">
+                      <size>
+                        <width>16777215</width>
+                        <height>16777215</height>
+                      </size>
+                    </property>
+                    <property name="lineWidth">
+                      <number>1</number>
+                    </property>
+                    <property name="cursor">
+                      <cursorShape>ArrowCursor</cursorShape>
+                    </property>
+                    <property name="wordWrap">
+                      <bool>false</bool>
+                    </property>
+                    <property name="geometry">
+                      <rect>
+                        <x>0</x>
+                        <y>0</y>
+                        <width>640</width>
+                        <height>480</height>
+                      </rect>
+                    </property>
+                    <property name="styleSheet">
+                      <string notr="true">font-size: 10px; color: #71878D; background: transparent;</string>
+                    </property>
+                    <property name="sizePolicy">
+                      <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                        <horstretch>0</horstretch>
+                        <verstretch>0</verstretch>
+                      </sizepolicy>
+                    </property>
+                    <property name="midLineWidth">
+                      <number>0</number>
+                    </property>
+                    <property name="font">
+                      <font>
+                        <family>Segoe UI</family>
+                        <pointsize>-1</pointsize>
+                      </font>
+                    </property>
+                  </widget>
+                </item>
+                <property name="leftMargin">
+                  <number>0</number>
+                </property>
+                <property name="topMargin">
+                  <number>0</number>
+                </property>
+                <property name="rightMargin">
+                  <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                  <number>0</number>
+                </property>
+              </layout>
+            </item>
+            <item>
+              <layout class="QHBoxLayout" name="Stock_control_69" stretch="1,1,1">
+                <property name="spacing">
+                  <number>10</number>
+                </property>
+                <item>
+                  <widget class="QPushButton" name="stockPurchasesButton">
+                    <property name="minimumSize">
+                      <size>
+                        <width>0</width>
+                        <height>42</height>
+                      </size>
+                    </property>
+                    <property name="checked">
+                      <bool>false</bool>
+                    </property>
+                    <property name="iconSize">
+                      <size>
+                        <width>17</width>
+                        <height>17</height>
+                      </size>
+                    </property>
+                    <property name="default">
+                      <bool>false</bool>
+                    </property>
+                    <property name="autoFillBackground">
+                      <bool>false</bool>
+                    </property>
+                    <property name="text">
+                      <string>▤   Factures d'achat</string>
+                    </property>
+                    <property name="autoDefault">
+                      <bool>false</bool>
+                    </property>
+                    <property name="maximumSize">
+                      <size>
+                        <width>16777215</width>
+                        <height>16777215</height>
+                      </size>
+                    </property>
+                    <property name="cursor">
+                      <cursorShape>PointingHandCursor</cursorShape>
+                    </property>
+                    <property name="flat">
+                      <bool>false</bool>
+                    </property>
+                    <property name="checkable">
+                      <bool>false</bool>
+                    </property>
+                    <property name="geometry">
+                      <rect>
+                        <x>0</x>
+                        <y>0</y>
+                        <width>640</width>
+                        <height>480</height>
+                      </rect>
+                    </property>
+                    <property name="styleSheet">
+                      <string notr="true">QPushButton { text-align: left; background: #F8FCFC; color: #225A64; border: 1px solid #D8E9EC; border-radius: 7px; padding: 10px 14px; font-weight: 600; } QPushButton:hover { background: #EAF5F6; border-color: #9BC6CE; }</string>
+                    </property>
+                    <property name="sizePolicy">
+                      <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                        <horstretch>0</horstretch>
+                        <verstretch>0</verstretch>
+                      </sizepolicy>
+                    </property>
+                    <property name="font">
+                      <font>
+                        <family>Segoe UI</family>
+                        <pointsize>-1</pointsize>
+                        <fontweight>DemiBold</fontweight>
+                      </font>
+                    </property>
+                  </widget>
+                </item>
+                <item>
+                  <widget class="QPushButton" name="Stock_alertsNavButton">
+                    <property name="minimumSize">
+                      <size>
+                        <width>0</width>
+                        <height>42</height>
+                      </size>
+                    </property>
+                    <property name="checked">
+                      <bool>false</bool>
+                    </property>
+                    <property name="iconSize">
+                      <size>
+                        <width>17</width>
+                        <height>17</height>
+                      </size>
+                    </property>
+                    <property name="default">
+                      <bool>false</bool>
+                    </property>
+                    <property name="autoFillBackground">
+                      <bool>false</bool>
+                    </property>
+                    <property name="text">
+                      <string>⚠   Alertes de stock (11)</string>
+                    </property>
+                    <property name="autoDefault">
+                      <bool>false</bool>
+                    </property>
+                    <property name="maximumSize">
+                      <size>
+                        <width>16777215</width>
+                        <height>16777215</height>
+                      </size>
+                    </property>
+                    <property name="cursor">
+                      <cursorShape>PointingHandCursor</cursorShape>
+                    </property>
+                    <property name="flat">
+                      <bool>false</bool>
+                    </property>
+                    <property name="checkable">
+                      <bool>false</bool>
+                    </property>
+                    <property name="geometry">
+                      <rect>
+                        <x>0</x>
+                        <y>0</y>
+                        <width>640</width>
+                        <height>480</height>
+                      </rect>
+                    </property>
+                    <property name="styleSheet">
+                      <string notr="true">QPushButton { text-align:left; background:#FBEAEA; color:#B94A48; border:1px solid #F0CCCA; border-radius:7px; padding:10px 14px; font-weight:700; } QPushButton:hover { background:#F9DEDC; }</string>
+                    </property>
+                    <property name="sizePolicy">
+                      <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                        <horstretch>0</horstretch>
+                        <verstretch>0</verstretch>
+                      </sizepolicy>
+                    </property>
+                    <property name="font">
+                      <font>
+                        <family>Segoe UI</family>
+                        <pointsize>-1</pointsize>
+                        <bold>true</bold>
+                      </font>
+                    </property>
+                    <property name="objectName">
+                      <string>stockAlertsButton</string>
+                    </property>
+                  </widget>
+                </item>
+                <item>
+                  <widget class="QPushButton" name="stockReplenishmentButton">
+                    <property name="minimumSize">
+                      <size>
+                        <width>0</width>
+                        <height>42</height>
+                      </size>
+                    </property>
+                    <property name="checked">
+                      <bool>false</bool>
+                    </property>
+                    <property name="iconSize">
+                      <size>
+                        <width>17</width>
+                        <height>17</height>
+                      </size>
+                    </property>
+                    <property name="default">
+                      <bool>false</bool>
+                    </property>
+                    <property name="autoFillBackground">
+                      <bool>false</bool>
+                    </property>
+                    <property name="text">
+                      <string>↻   Réapprovisionnement</string>
+                    </property>
+                    <property name="autoDefault">
+                      <bool>false</bool>
+                    </property>
+                    <property name="maximumSize">
+                      <size>
+                        <width>16777215</width>
+                        <height>16777215</height>
+                      </size>
+                    </property>
+                    <property name="cursor">
+                      <cursorShape>PointingHandCursor</cursorShape>
+                    </property>
+                    <property name="flat">
+                      <bool>false</bool>
+                    </property>
+                    <property name="checkable">
+                      <bool>false</bool>
+                    </property>
+                    <property name="geometry">
+                      <rect>
+                        <x>0</x>
+                        <y>0</y>
+                        <width>640</width>
+                        <height>480</height>
+                      </rect>
+                    </property>
+                    <property name="styleSheet">
+                      <string notr="true">QPushButton { text-align: left; background: #F8FCFC; color: #225A64; border: 1px solid #D8E9EC; border-radius: 7px; padding: 10px 14px; font-weight: 600; } QPushButton:hover { background: #EAF5F6; border-color: #9BC6CE; }</string>
+                    </property>
+                    <property name="sizePolicy">
+                      <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                        <horstretch>0</horstretch>
+                        <verstretch>0</verstretch>
+                      </sizepolicy>
+                    </property>
+                    <property name="font">
+                      <font>
+                        <family>Segoe UI</family>
+                        <pointsize>-1</pointsize>
+                        <fontweight>DemiBold</fontweight>
+                      </font>
+                    </property>
+                  </widget>
+                </item>
+                <property name="leftMargin">
+                  <number>0</number>
+                </property>
+                <property name="topMargin">
+                  <number>0</number>
+                </property>
+                <property name="rightMargin">
+                  <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                  <number>0</number>
+                </property>
+              </layout>
+            </item>
+            <property name="leftMargin">
+              <number>14</number>
+            </property>
+            <property name="topMargin">
+              <number>10</number>
+            </property>
+            <property name="rightMargin">
+              <number>14</number>
+            </property>
+            <property name="bottomMargin">
+              <number>12</number>
+            </property>
+          </layout>
+        </widget>
+      </item>
+      <item>
+        <widget class="QFrame" name="Stock_control_72">
+          <property name="minimumSize">
+            <size>
+              <width>0</width>
+              <height>0</height>
+            </size>
+          </property>
+          <property name="autoFillBackground">
+            <bool>false</bool>
+          </property>
+          <property name="maximumSize">
+            <size>
+              <width>16777215</width>
+              <height>16777215</height>
+            </size>
+          </property>
+          <property name="lineWidth">
+            <number>1</number>
+          </property>
+          <property name="cursor">
+            <cursorShape>ArrowCursor</cursorShape>
+          </property>
+          <property name="geometry">
+            <rect>
+              <x>0</x>
+              <y>0</y>
+              <width>640</width>
+              <height>480</height>
+            </rect>
+          </property>
+          <property name="styleSheet">
+            <string notr="true">QFrame { background: #FFFFFF; border: 1px solid #D8E9EC; border-radius: 9px; }</string>
+          </property>
+          <property name="sizePolicy">
+            <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+            </sizepolicy>
+          </property>
+          <property name="midLineWidth">
+            <number>0</number>
+          </property>
+          <property name="font">
+            <font>
+              <family>Segoe UI</family>
+              <pointsize>-1</pointsize>
+            </font>
+          </property>
+          <layout class="QHBoxLayout" name="Stock_control_73" stretch="1,0">
+            <property name="spacing">
+              <number>12</number>
+            </property>
+            <item>
+              <layout class="QVBoxLayout" name="Stock_control_74">
+                <property name="spacing">
+                  <number>4</number>
+                </property>
+                <item>
+                  <widget class="QLabel" name="Stock_control_75">
+                    <property name="minimumSize">
+                      <size>
+                        <width>0</width>
+                        <height>0</height>
+                      </size>
+                    </property>
+                    <property name="autoFillBackground">
+                      <bool>false</bool>
+                    </property>
+                    <property name="text">
+                      <string>Gestion des articles périmés</string>
+                    </property>
+                    <property name="maximumSize">
+                      <size>
+                        <width>16777215</width>
+                        <height>16777215</height>
+                      </size>
+                    </property>
+                    <property name="lineWidth">
+                      <number>1</number>
+                    </property>
+                    <property name="cursor">
+                      <cursorShape>ArrowCursor</cursorShape>
+                    </property>
+                    <property name="wordWrap">
+                      <bool>false</bool>
+                    </property>
+                    <property name="geometry">
+                      <rect>
+                        <x>0</x>
+                        <y>0</y>
+                        <width>640</width>
+                        <height>480</height>
+                      </rect>
+                    </property>
+                    <property name="styleSheet">
+                      <string notr="true">color: #B94A48; font-weight: 700; background: transparent;</string>
+                    </property>
+                    <property name="sizePolicy">
+                      <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                        <horstretch>0</horstretch>
+                        <verstretch>0</verstretch>
+                      </sizepolicy>
+                    </property>
+                    <property name="midLineWidth">
+                      <number>0</number>
+                    </property>
+                    <property name="font">
+                      <font>
+                        <family>Segoe UI</family>
+                        <pointsize>-1</pointsize>
+                        <bold>true</bold>
+                      </font>
+                    </property>
+                  </widget>
+                </item>
+                <item>
+                  <widget class="QLabel" name="Stock_control_76">
+                    <property name="minimumSize">
+                      <size>
+                        <width>0</width>
+                        <height>0</height>
+                      </size>
+                    </property>
+                    <property name="autoFillBackground">
+                      <bool>false</bool>
+                    </property>
+                    <property name="text">
+                      <string>Consultez les lots périmés ou à échéance proche, puis retirez-les du disponible ou remplacez-les par un nouveau lot.</string>
+                    </property>
+                    <property name="maximumSize">
+                      <size>
+                        <width>16777215</width>
+                        <height>16777215</height>
+                      </size>
+                    </property>
+                    <property name="lineWidth">
+                      <number>1</number>
+                    </property>
+                    <property name="cursor">
+                      <cursorShape>ArrowCursor</cursorShape>
+                    </property>
+                    <property name="wordWrap">
+                      <bool>true</bool>
+                    </property>
+                    <property name="geometry">
+                      <rect>
+                        <x>0</x>
+                        <y>0</y>
+                        <width>640</width>
+                        <height>480</height>
+                      </rect>
+                    </property>
+                    <property name="styleSheet">
+                      <string notr="true">color: #71878D; background: transparent;</string>
+                    </property>
+                    <property name="sizePolicy">
+                      <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                        <horstretch>0</horstretch>
+                        <verstretch>0</verstretch>
+                      </sizepolicy>
+                    </property>
+                    <property name="midLineWidth">
+                      <number>0</number>
+                    </property>
+                    <property name="font">
+                      <font>
+                        <family>Segoe UI</family>
+                        <pointsize>-1</pointsize>
+                      </font>
+                    </property>
+                  </widget>
+                </item>
+                <property name="leftMargin">
+                  <number>0</number>
+                </property>
+                <property name="topMargin">
+                  <number>0</number>
+                </property>
+                <property name="rightMargin">
+                  <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                  <number>0</number>
+                </property>
+              </layout>
+            </item>
+            <item>
+              <widget class="QPushButton" name="stockExpiryButton">
+                <property name="minimumSize">
+                  <size>
+                    <width>245</width>
+                    <height>0</height>
+                  </size>
+                </property>
+                <property name="checked">
+                  <bool>false</bool>
+                </property>
+                <property name="iconSize">
+                  <size>
+                    <width>17</width>
+                    <height>17</height>
+                  </size>
+                </property>
+                <property name="default">
+                  <bool>false</bool>
+                </property>
+                <property name="autoFillBackground">
+                  <bool>false</bool>
+                </property>
+                <property name="text">
+                  <string>Afficher les articles périmés</string>
+                </property>
+                <property name="autoDefault">
+                  <bool>false</bool>
+                </property>
+                <property name="maximumSize">
+                  <size>
+                    <width>16777215</width>
+                    <height>16777215</height>
+                  </size>
+                </property>
+                <property name="cursor">
+                  <cursorShape>PointingHandCursor</cursorShape>
+                </property>
+                <property name="flat">
+                  <bool>false</bool>
+                </property>
+                <property name="checkable">
+                  <bool>false</bool>
+                </property>
+                <property name="geometry">
+                  <rect>
+                    <x>0</x>
+                    <y>0</y>
+                    <width>640</width>
+                    <height>480</height>
+                  </rect>
+                </property>
+                <property name="sizePolicy">
+                  <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                  </sizepolicy>
+                </property>
+                <property name="font">
+                  <font>
+                    <family>Segoe UI</family>
+                    <pointsize>-1</pointsize>
+                    <fontweight>DemiBold</fontweight>
+                  </font>
+                </property>
+                <property name="role" stdset="0">
+                  <string>primary</string>
+                </property>
+              </widget>
+            </item>
+            <property name="leftMargin">
+              <number>16</number>
+            </property>
+            <property name="topMargin">
+              <number>12</number>
+            </property>
+            <property name="rightMargin">
+              <number>16</number>
+            </property>
+            <property name="bottomMargin">
+              <number>12</number>
+            </property>
+          </layout>
+        </widget>
+      </item>
+      <item>
+        <layout class="QHBoxLayout" name="Stock_control_6" stretch="0,1,0">
+          <property name="spacing">
+            <number>14</number>
+          </property>
+          <item>
+            <widget class="QLabel" name="Stock_footerLabel">
+              <property name="minimumSize">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="text">
+                <string>19 / 19 articles</string>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="lineWidth">
+                <number>1</number>
+              </property>
+              <property name="cursor">
+                <cursorShape>ArrowCursor</cursorShape>
+              </property>
+              <property name="wordWrap">
+                <bool>false</bool>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="styleSheet">
+                <string notr="true">color: #71878D; font-size: 10px; background: transparent;</string>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="midLineWidth">
+                <number>0</number>
+              </property>
+              <property name="font">
+                <font>
+                  <family>Segoe UI</family>
+                  <pointsize>-1</pointsize>
+                </font>
+              </property>
+            </widget>
+          </item>
+          <item>
+            <spacer>
+              <property name="sizeHint">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+              </property>
+            </spacer>
+          </item>
+          <item>
+            <widget class="QLabel" name="Stock_control_77">
+              <property name="minimumSize">
+                <size>
+                  <width>0</width>
+                  <height>0</height>
+                </size>
+              </property>
+              <property name="autoFillBackground">
+                <bool>false</bool>
+              </property>
+              <property name="text">
+                <string>Stock du centre · connexion commune</string>
+              </property>
+              <property name="maximumSize">
+                <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                </size>
+              </property>
+              <property name="lineWidth">
+                <number>1</number>
+              </property>
+              <property name="cursor">
+                <cursorShape>ArrowCursor</cursorShape>
+              </property>
+              <property name="wordWrap">
+                <bool>false</bool>
+              </property>
+              <property name="geometry">
+                <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>640</width>
+                  <height>480</height>
+                </rect>
+              </property>
+              <property name="styleSheet">
+                <string notr="true">color: #83979C; font-size: 10px; background: transparent;</string>
+              </property>
+              <property name="sizePolicy">
+                <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+                  <horstretch>0</horstretch>
+                  <verstretch>0</verstretch>
+                </sizepolicy>
+              </property>
+              <property name="midLineWidth">
+                <number>0</number>
+              </property>
+              <property name="font">
+                <font>
+                  <family>Segoe UI</family>
+                  <pointsize>-1</pointsize>
+                </font>
+              </property>
+            </widget>
+          </item>
+          <property name="leftMargin">
+            <number>0</number>
+          </property>
+          <property name="topMargin">
+            <number>0</number>
+          </property>
+          <property name="rightMargin">
+            <number>0</number>
+          </property>
+          <property name="bottomMargin">
+            <number>0</number>
+          </property>
+        </layout>
+      </item>
+      <property name="leftMargin">
+        <number>24</number>
+      </property>
+      <property name="topMargin">
+        <number>18</number>
+      </property>
+      <property name="rightMargin">
+        <number>24</number>
+      </property>
+      <property name="bottomMargin">
+        <number>12</number>
+      </property>
+    </layout>
+    <property name="windowTitle">
+      <string>Stock</string>
+    </property>
+  </widget>
+  <customwidgets>
+    <customwidget>
+      <class>CardGrid</class>
+      <extends>QWidget</extends>
+      <header>src/locaux/cardgrid.h</header>
+    </customwidget>
+    <customwidget>
+      <class>DetailPanel</class>
+      <extends>QFrame</extends>
+      <header>src/locaux/detailpanel.h</header>
+    </customwidget>
+    <customwidget>
+      <class>ClinicMap</class>
+      <extends>QWidget</extends>
+      <header>src/locaux/clinicmap.h</header>
+    </customwidget>
+  </customwidgets>
+  <resources>
+    <include location="../../resources/designer.qrc" />
+  </resources>
+  <connections />
+</ui>

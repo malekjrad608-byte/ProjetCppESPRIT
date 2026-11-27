@@ -27,9 +27,9 @@ Connection& Connection::createInstance() {
 
 
 bool Connection::createConnection() {
-    db.setDatabaseName(m_dsn);// saisissez le nom de votre source de données ici
-    db.setUserName(m_userName);// saisissez votre nom d'utilisateur ici
-    db.setPassword(m_password);// saisissez votre mot de passe utilisateur ici
+    db.setDatabaseName(qEnvironmentVariable("ANIWORLD_ORACLE_DSN", m_dsn));// saisissez le nom de votre source de données ici
+    db.setUserName(qEnvironmentVariable("ANIWORLD_ORACLE_USER", m_userName));// saisissez votre nom d'utilisateur ici
+    db.setPassword(qEnvironmentVariable("ANIWORLD_ORACLE_PASSWORD", m_password));// saisissez votre mot de passe utilisateur ici
 
     if (db.open()) {
         qDebug() << "Connexion établie";

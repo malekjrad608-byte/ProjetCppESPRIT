@@ -1,4 +1,14 @@
-# ANIWORLD — version active du 30 octobre 2026
+# ANIWORLD
+
+## Installer la version de l’équipe sur Windows
+
+1. Dans le clone du projet, exécuter `git switch integration_finalle`, puis `git pull --ff-only origin integration_finalle`. Ouvrir le fichier `gestion_service.pro` de ce même dossier dans Qt Creator.
+2. Choisir le kit **Desktop Qt 6.7.3 MinGW 64-bit** et un répertoire de compilation vide. Exécuter **Compiler → Exécuter qmake**, puis **Recompiler tout**. Avec Python 3.9 ou plus, qmake extrait les pages de `src/mainwindow.ui`. Sans Python compatible, Qt compile directement les cinq fichiers de `src/forms/`. Pour partager un changement d’interface dans les deux configurations, modifier le formulaire principal et actualiser les cinq pages avec `py -3 tools/generate_integrated_ui.py --input src/mainwindow.ui --export-forms src/forms` avant le commit.
+3. Dans SQL Developer, ouvrir la connexion de l’utilisateur applicatif et lancer `database/oracle/verifier_installation_equipe.sql` avec **F5**. Le résultat attendu comprend cinq tables (SERVICE, LOCAL, STOCK, EMPLOYER, MEDICAL), trois colonnes de rattachement, quatre clés étrangères activées et six vues valides. Un schéma déjà complet est prêt. Pour une installation neuve, ouvrir le fichier privé **ANIWORLD_5_GESTIONS.sql** dans un schéma utilisateur vide, exécuter **F5**, puis relancer le contrôle. Si l’import a été interrompu par ORA-00955, relever le nom et le type de l’objet existant avant toute intervention. Si seules des vues sont absentes et leurs noms sont libres, exécuter uniquement leurs définitions depuis le même export.
+4. Tester la source de données dans l’**Administrateur de sources de données ODBC (64 bits)** de Windows. Dans **Qt Creator → Projets → Exécution**, saisir `--oracle` dans les arguments. Si le DSN ou le compte diffère sur ce PC, définir `ANIWORLD_ORACLE_DSN`, `ANIWORLD_ORACLE_USER` et `ANIWORLD_ORACLE_PASSWORD` dans l’environnement d’exécution local. Le badge attendu est **Oracle · connecté**. L’argument `--check-oracle` permet aussi de vérifier la connexion et la lecture des six vues dans la sortie de l’application.
+5. Fermer l’application, puis copier le fichier privé `accounts-local.json` de l’équipe dans `%LOCALAPPDATA%\ANIWORLD\ANIWORLD\` sur ce PC. Ce fichier contient les comptes de connexion à l’interface. Si un fichier existe déjà, en conserver une copie avant son remplacement.
+
+## Historique du 30 octobre 2026
 
 ## Ajout depuis Services et modèle Oracle
 

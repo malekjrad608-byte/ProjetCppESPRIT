@@ -15,6 +15,9 @@ Makefile*
 *.dll
 moc_*.cpp
 ui_*.h
+!src/forms/ui_integrated_pages.h
+accounts-local.json
+oracle.ini
 qrc_*.cpp
 # Local verification and backups
 artifacts/
