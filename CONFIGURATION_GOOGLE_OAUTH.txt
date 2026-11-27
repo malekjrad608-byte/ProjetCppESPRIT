@@ -1,0 +1,76 @@
+ANIWORLD — Connexion Gmail sans mot de passe à chaque envoi
+==========================================================
+
+CE QUE FAIT CETTE VERSION
+-------------------------
+- Le champ De est fixé à ANIMWORLD <ANIMWORLD@gmail.com>.
+- Le message part par l'API officielle Gmail (scope gmail.send), pas par SMTP.
+- La première tentative d'envoi lance le navigateur système pour connecter le
+  compte ANIMWORLD et accepter l'autorisation Google. Aucun mot de passe Gmail
+  ou mot de passe d'application n'est demandé dans la fenêtre ANIWORLD.
+- Après cette première autorisation, le jeton de renouvellement est conservé
+  dans le Gestionnaire d'identifiants Windows. Les jetons d'accès sont renouvelés
+  automatiquement : les envois suivants ne redemandent ni mot de passe ni accord
+  à chaque message.
+- Le code vérifie que le compte Google autorisé est bien ANIMWORLD@gmail.com.
+- Le composeur continue de gérer À, Cc, Cci, l'objet, le texte riche et les fichiers.
+
+PRÉREQUIS OBLIGATOIRE POUR UN ENVOI RÉEL
+---------------------------------------
+Google exige qu'une application identifie son client OAuth. Il est impossible de
+fabriquer un identifiant OAuth valable dans le code source ou de contourner le
+consentement du propriétaire du compte. Le fichier client OAuth doit être créé
+pour votre compte/projet dans Google Cloud.
+
+ÉTAPES (À FAIRE UNE SEULE FOIS PAR LE PROPRIÉTAIRE DU COMPTE)
+------------------------------------------------------------
+1. Ouvrir https://console.cloud.google.com/ et créer un projet, par exemple
+   ANIWORLD Mail.
+2. Dans APIs & Services > Library, activer Gmail API.
+3. Dans Google Auth Platform, configurer l'écran de consentement OAuth.
+   - Type d'utilisateur : External (ou Internal uniquement si c'est un domaine
+     Google Workspace et que ce compte appartient à l'organisation).
+   - Ajouter ANIMWORLD@gmail.com comme utilisateur test si l'application est
+     encore en mode Testing.
+   - Le seul scope demandé par l'application pour l'envoi est
+     https://www.googleapis.com/auth/gmail.send, avec openid et email pour
+     vérifier l'identité du compte.
+4. Google Auth Platform > Clients > Create Client.
+   - Application type : Desktop app / Application de bureau.
+   - Télécharger le fichier JSON du client.
+5. Renommer le fichier téléchargé en :
+      google_oauth_client.json
+6. Copier google_oauth_client.json dans le même dossier que ANIWORLD2.exe.
+   (Pour Qt Creator, le placer aussi dans le dossier de sortie du programme,
+   par exemple build-ANIWORLD2-Desktop_Qt_6_7_3_MinGW_64_bit-Debug/.)
+7. Lancer ANIWORLD2, ouvrir Gmail et cliquer Envoyer. Le navigateur s'ouvre
+   uniquement pour le premier raccordement. Sélectionner ANIMWORLD@gmail.com,
+   accepter l'accès d'envoi puis revenir à l'application. Le message en attente
+   est envoyé automatiquement après la connexion.
+
+APRÈS LE RACCORDEMENT
+---------------------
+- Plus de fenêtre Paramètres du compte.
+- Plus de saisie de mot de passe ou mot de passe d'application.
+- Les envois suivants partent directement au clic sur Envoyer.
+- Si l'accès est révoqué dans le compte Google, il faudra refaire l'autorisation.
+- Sur Windows, le jeton de renouvellement est stocké dans Windows Credential
+  Manager. Il n'est pas enregistré dans les fichiers du projet.
+
+IMPORTANT — MODE TEST GOOGLE
+---------------------------
+Si l'application OAuth est laissée en mode Testing avec un compte externe,
+Google peut appliquer une durée de validité limitée aux autorisations/jetons.
+Pour une utilisation durable, configurer correctement l'audience et le statut
+OAuth du projet selon les règles Google applicables au compte. Les scopes Gmail
+peuvent exiger une vérification Google avant une diffusion publique.
+
+DÉPENDANCES
+-----------
+- Qt 6 avec modules Core, Gui, Widgets, Sql, PrintSupport et Network.
+- Windows : advapi32 (déjà lié par ANIWORLD2.pro pour Credential Manager).
+- Connexion Internet lors de l'autorisation initiale, du renouvellement et de
+  l'envoi.
+
+Ce fichier de configuration n'est pas inclus avec de fausses clés. Un client
+OAuth est propre à un projet Google Cloud et doit être créé par le propriétaire.

@@ -1,0 +1,9 @@
+ENVOI DIRECT GMAIL
+==================
+1. Compte ANIMWORLD@gmail.com : activer la Validation en 2 etapes
+   (https://myaccount.google.com/security).
+2. https://myaccount.google.com/apppasswords -> nom ANIWORLD -> Creer -> copier les 16 lettres.
+3. Lancer ANIWORLD2, ecrire un message, cliquer Envoyer : l'application demande
+   le mot de passe UNE seule fois, le memorise dans Windows, puis envoie.
+   Ensuite : ecrire + Envoyer, rien d'autre.
+(Option : on peut aussi le mettre dans mailconfig.h avant la compilation.)
