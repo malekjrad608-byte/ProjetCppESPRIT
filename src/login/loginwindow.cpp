@@ -1,3 +1,4 @@
+#include "../arduino/arduinousbbadge.h"
 #include "loginwindow.h"
 #include "loginvisuals.h"
 #include "../ui/motion.h"
@@ -228,6 +229,7 @@ void LoginWindow::buildUi()
     closeButton->setFixedSize(30, 30);
     closeButton->setAccessibleName("Close window");
     closeButton->setToolTip("Close");
+    windowControls->addWidget(new ArduinoUsbBadge(this));
     windowControls->addWidget(motionToggle);
     windowControls->addStretch();
     windowControls->addWidget(minimize);

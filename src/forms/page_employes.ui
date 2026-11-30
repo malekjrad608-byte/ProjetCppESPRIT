@@ -1315,6 +1315,11 @@
               </widget>
             </item>
             <item>
+              <widget class="QPushButton" name="employeeMail">
+                <property name="text"><string>Écrire un e-mail</string></property>
+              </widget>
+            </item>
+            <item>
               <widget class="QPushButton" name="employeeEvaluation">
                 <property name="text">
                   <string>Évaluation</string>

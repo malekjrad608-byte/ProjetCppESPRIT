@@ -20,15 +20,6 @@
       }
     },
     {
-      "type": "wokwi-lcd1602",
-      "id": "lcd",
-      "top": -90,
-      "left": 75,
-      "attrs": {
-        "pins": "i2c"
-      }
-    },
-    {
       "type": "wokwi-pushbutton",
       "id": "tare",
       "top": 74,
@@ -125,42 +116,6 @@
       [
         "h-36",
         "v155"
-      ]
-    ],
-    [
-      "lcd:VCC",
-      "uno:5V",
-      "red",
-      [
-        "h-57",
-        "v150"
-      ]
-    ],
-    [
-      "lcd:GND",
-      "uno:GND.2",
-      "black",
-      [
-        "h-65",
-        "v150"
-      ]
-    ],
-    [
-      "lcd:SDA",
-      "uno:A4",
-      "blue",
-      [
-        "h-73",
-        "v150"
-      ]
-    ],
-    [
-      "lcd:SCL",
-      "uno:A5",
-      "purple",
-      [
-        "h-81",
-        "v150"
       ]
     ],
     [

@@ -1,3 +1,4 @@
+#include <QCompleter>
 #include "src/models/modulesupplements.h"
 #include "src/employees/Planning.h"
 #include "src/employees/employeeevaluation.h"
@@ -1624,7 +1625,7 @@ private slots:
             checkText(form, "employeeLastName", "5", ValidatedField::Invalid);
             checkText(form, "employeeLastName", "Ben Ali", ValidatedField::Valid);
             checkText(form, "employeeEmail", "a@", ValidatedField::Invalid);
-            checkText(form, "employeeEmail", "validation.vtrois@gmail.com", ValidatedField::Valid);
+            checkText(form, "employeeEmail", "validation.vtrois@gmail.com", ValidatedField::Neutral);
             auto *birth=form->findChild<QDateEdit *>("employeeBirthDate");QVERIFY(birth);
             auto *birthFeedback=qobject_cast<ValidatedField *>(birth->parentWidget());QVERIFY(birthFeedback);
             birth->setDate(QDate::currentDate());birthFeedback->validateNow();QCOMPARE(birthFeedback->state(),ValidatedField::Invalid);
@@ -2128,11 +2129,11 @@ private slots:
             form->findChild<QComboBox *>("employeeContract")->setCurrentText("CDI");
             auto *services=form->findChild<QComboBox *>("employeeService");QVERIFY(services && services->count()>1);services->setCurrentIndex(1);
             auto *ok=form->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
-            QVERIFY(ok->isEnabled());QTest::qWait(200);
+            QTRY_VERIFY(ok->isEnabled());
             if(!output.isEmpty())form->grab().save(output+"/employee-v3-valid.png");
             checked=true;ok->click();
         });
-        QVERIFY(page.ouvrirDialog(saved,false));QVERIFY(checked);QVERIFY(saved.getId()>0);
+        QVERIFY(page.ouvrirDialog(saved, false, [](const QString &, QString *) { return 1; }));QVERIFY(checked);QVERIFY(saved.getId()>0);
         Employe loaded;QVERIFY(Employe::charger(saved.getId(),loaded));
         QCOMPARE(loaded.getCin(),cin);QCOMPARE(loaded.getSalaire(),1234.56);QCOMPARE(loaded.getTelephone(),QString("20123456"));
         QVERIFY(loaded.getServiceId()>0);
@@ -2151,6 +2152,47 @@ private slots:
         page.m_idSelectionne=saved.getId();page.modifierEmploye();
         QVERIFY(Employe::charger(saved.getId(),loaded));QCOMPARE(loaded.getSalaire(),1456.78);
         loaded.setChargeHebdo(0);QVERIFY(!loaded.modifier(&issue));QVERIFY(issue.contains("supérieure à 0"));
+    }
+
+    void employeeMailAndEvaluationDrafts() {
+        QVERIFY(DatabaseManager::instance().initialize(":memory:"));
+        QString error;
+        QVERIFY(Employe::importInitial(OracleConnection::database(), &error));
+        QSqlQuery seed(OracleConnection::database());
+        QVERIFY(seed.exec("UPDATE employes SET courriel='test@example.org'"));
+        GestionEmployes page;
+        auto *mail = page.findChild<QPushButton *>("employeeMail");
+        QVERIFY(mail);
+        auto inspectDraft = [&](bool evaluation) {
+            auto *draft = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(draft);
+            const auto close = qScopeGuard([&] { draft->reject(); });
+            QCOMPARE(draft->objectName(), QString("employeeGmailComposer"));
+            auto *body = draft->findChild<QTextEdit *>("mailBody");
+            QVERIFY(body);
+            auto *to = draft->findChild<QLineEdit *>("mailTo");
+            QVERIFY(to && to->completer() && to->completer()->model()->rowCount() > 0);
+            QCOMPARE(to->text(), evaluation ? QString("test@example.org") : QString());
+            auto *subject = draft->findChild<QLineEdit *>("mailSubject");
+            QVERIFY(subject);
+            QCOMPARE(subject->text().startsWith("Évaluation professionnelle"), evaluation);
+            QCOMPARE(body->toPlainText().contains("Bonjour"), evaluation);
+        };
+        QTimer::singleShot(0, &page, [&] { inspectDraft(false); });
+        mail->click();
+        QTimer::singleShot(0, &page, [&] {
+            auto *review = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(review);
+            const auto close = qScopeGuard([&] { review->reject(); });
+            auto *table = review->findChild<QTableWidget *>("employeeEvaluationTable");
+            QVERIFY(table && table->rowCount() > 0);
+            table->cellClicked(0, 0);
+            auto *send = review->findChild<QPushButton *>("evaluationMail");
+            QVERIFY(send && send->isEnabled());
+            QTimer::singleShot(0, review, [&] { inspectDraft(true); });
+            send->click();
+        });
+        page.findChild<QPushButton *>("employeeEvaluation")->click();
     }
 
     void integratedEmployeeCrudPlanningAndScreens() {
@@ -2221,7 +2263,8 @@ private slots:
         if(!output.isEmpty()) { QVERIFY(main.grab().save(output+"/employees-integrated.png")); main.resize(1100,700); QTest::qWait(100); QVERIFY(main.grab().save(output+"/employees-small.png")); }
         bool stats=false;
         QTimer::singleShot(100,[&] { auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget()); if(!dialog) return;
-            auto *table=dialog->findChild<QTableWidget *>("employeeLoadTable"); stats=table && table->rowCount()==6;
+            auto *chart = dialog->findChild<QWidget *>("employeeLoadChart");
+            stats = chart && chart->isVisible() && chart->accessibleDescription().split('\n').size() == 6;
             if(!output.isEmpty()) dialog->grab().save(output+"/employee-statistics.png");
             dialog->reject(); });
         employees->findChild<QPushButton *>("employeeStatistics")->click(); QVERIFY(stats);

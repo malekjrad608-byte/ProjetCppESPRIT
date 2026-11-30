@@ -28,3 +28,6 @@ backups/
 *.tmp
 *.bak
 __pycache__/
+
+hunter_api_key.txt
+gmail_app_password.txt

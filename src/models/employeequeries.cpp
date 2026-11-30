@@ -91,11 +91,11 @@ ModelRows EmployeeQueries::list(const QString &filter, const QString &sort,
   QVariantList values;
   if (!filter.isEmpty()) {
     sql += " AND (nom LIKE ? OR prenom LIKE ? OR courriel LIKE ? OR poste LIKE "
-           "? OR " +
+           "? OR LOWER(nom || ' ' || prenom) LIKE LOWER(?) OR LOWER(prenom || ' ' || nom) LIKE LOWER(?) OR " +
            QString(OracleConnection::isOracle() ? "TO_CHAR(id)"
                                                 : "CAST(id AS TEXT)") +
            " LIKE ?)";
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 7; ++i)
       values.append("%" + filter + "%");
   }
   if (job != "Tous les postes") {

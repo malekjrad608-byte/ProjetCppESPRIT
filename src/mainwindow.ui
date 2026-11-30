@@ -793,6 +793,11 @@
                               </spacer>
                             </item>
                             <item>
+                              <widget class="QPushButton" name="serviceScale">
+                                <property name="text"><string>Balance Arduino</string></property>
+                              </widget>
+                            </item>
+                            <item>
                               <widget class="QPushButton" name="serviceStatistics">
                                 <property name="minimumSize">
                                   <size>
@@ -7801,6 +7806,11 @@ Vos données seront conservées sur cet ordinateur.</string>
                               <normaloff>:/designer/employeeStatistics.png</normaloff>
                             </iconset>
                           </property>
+                        </widget>
+                      </item>
+                      <item>
+                        <widget class="QPushButton" name="employeeMail">
+                          <property name="text"><string>Écrire un e-mail</string></property>
                         </widget>
                       </item>
                       <item>

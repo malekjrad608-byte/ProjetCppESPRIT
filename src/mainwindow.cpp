@@ -1,3 +1,4 @@
+#include "arduino/arduinousbbadge.h"
 #include "locaux/pagelocaux.h"
 #include "locaux/localrepository.h"
 #include <QFileInfo>
@@ -134,6 +135,7 @@ MainWindow::MainWindow(bool demo,QWidget *parent):QMainWindow(parent),m_demo(dem
     mode->setStyleSheet("background:#E6F0F3;color:#3B7481;border-radius:7px;padding:8px 11px;font-size:11px;");
     mode->setToolTip(demo?"Données fictives. Les modifications disparaissent à la fermeture.":DatabaseManager::instance().storagePath());
     topLayout->addWidget(mode,0,Qt::AlignVCenter);
+    topLayout->addWidget(new ArduinoUsbBadge(top),0,Qt::AlignVCenter);
     auto *motionToggle=Design::button("Animations","motion","toggle"); motionToggle->setObjectName("motionToggle");
     motionToggle->setCheckable(true); motionToggle->setChecked(Motion::instance().enabled());
     motionToggle->setAccessibleName("Activer ou désactiver les animations");

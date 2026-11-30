@@ -20,7 +20,13 @@ Projet intégré : `C:\Users\malek\Documents\gestion_service\gestion_service.pro
 - Charge strictement supérieure à zéro, maximum 60 heures par semaine ; vérification aussi dans le modèle avant écriture.
 - CIN à huit chiffres et non dupliqué, dates cohérentes, téléphone tunisien à huit chiffres, contrat et service obligatoires.
 - Salaire décimal conservé à l'ajout et à la modification.
-- Courriel : format Gmail selon le module v3 et recherche des doublons Oracle, contrôlée à nouveau à l'enregistrement. Cette validation ne confirme pas l'existence de la boîte mail. Aucun service externe ne reçoit les adresses.
+- Le formulaire Oracle contrôle le format Gmail et les doublons. Pour une adresse nouvelle ou modifiée, il interroge le serveur de réception de Google après la saisie. Si le port 25 est inaccessible, une clé Hunter facultative (`HUNTER_API_KEY`) permet un second contrôle. Quand aucun serveur ne confirme l’adresse, la flèche dans le champ permet de réessayer.
+
+## Messagerie des employés
+
+Dans Employés, **Écrire un e-mail** ouvre le carnet d’adresses, les champs À, Cc, Cci et les pièces jointes. Depuis une fiche d’évaluation, **Envoyer par Gmail** prépare le destinataire, l’objet et le contenu. Le bouton **Envoyer** transmet le message via SMTP avec TLS.
+
+Le compte expéditeur par défaut est `ANIMWORLD@gmail.com`. Définissez `ANIWORLD_GMAIL_SENDER` avant de lancer l’application pour utiliser un autre compte. Au premier envoi, saisissez le mot de passe d’application Google du compte expéditeur. Windows le conserve dans le Gestionnaire d’identifiants après authentification. Une installation automatisée peut fournir `ANIWORLD_GMAIL_APP_PASSWORD` dans l’environnement.
 
 ## Vérifications
 

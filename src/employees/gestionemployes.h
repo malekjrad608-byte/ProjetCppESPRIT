@@ -91,7 +91,8 @@ private:
     void afficherDetail(const Employe &e);
     void effacerDetail();
     void mettreAJourStats();
-    bool ouvrirDialog(Employe &e, bool modification);
+    using MailboxProbe = int (*)(const QString &, QString *);
+    bool ouvrirDialog(Employe &e, bool modification, MailboxProbe probe = nullptr);
     bool ouvrirDialogDemo(Employe &e, bool modification);
 };
 

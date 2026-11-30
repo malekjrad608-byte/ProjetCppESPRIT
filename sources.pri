@@ -42,7 +42,10 @@ SOURCES += $$PWD/src/ui/invoice.cpp
 SOURCES +=  $$PWD/src/dialogs/serviceplanningdialog.cpp
 HEADERS +=  $$PWD/src/dialogs/serviceplanningdialog.h
 HEADERS += $$PWD/src/ui/invoice.h
-QT += pdf network
+QT += pdf network concurrent
+win32:LIBS += -ladvapi32
+SOURCES += $$PWD/src/employees/gmailcomposer.cpp $$PWD/src/employees/gmailsmtpclient.cpp
+HEADERS += $$PWD/src/employees/gmailcomposer.h $$PWD/src/employees/gmailsmtpclient.h $$PWD/src/employees/gmailprobe.h
 SOURCES += $$PWD/src/widgets/servicecurve.cpp \
     $$PWD/src/widgets/servicetimetable.cpp \
     $$PWD/src/dialogs/servicestatisticsdialog.cpp
@@ -193,3 +196,11 @@ HEADERS += $$PWD/src/employees/planning.h $$PWD/src/employees/employeeevaluation
 
 # === MODULE MEDICAL : rappels dans les colonnes Oracle existantes ===
 HEADERS += $$PWD/src/medical/rappelsdb.h
+
+QT += serialport
+SOURCES += $$PWD/src/dialogs/scaleweighingdialog.cpp
+HEADERS += $$PWD/src/dialogs/scaleweighingdialog.h
+SOURCES += $$PWD/src/arduino/arduino.cpp
+HEADERS += $$PWD/src/arduino/arduino.h
+SOURCES += $$PWD/src/arduino/arduinousbbadge.cpp
+HEADERS += $$PWD/src/arduino/arduinousbbadge.h

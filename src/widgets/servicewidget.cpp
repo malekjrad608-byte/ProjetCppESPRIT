@@ -1,6 +1,7 @@
 #include "../forms/ui_integrated_pages.h"
 #include "../database/oracleconnection.h"
 #include "servicewidget.h"
+#include "../dialogs/scaleweighingdialog.h"
 #include "servicecard.h"
 #include "../database/databasemanager.h"
 #include "../dialogs/servicedialog.h"
@@ -102,6 +103,10 @@ ServiceWidget::ServiceWidget(QWidget *parent) : QWidget(parent) {
     connect(ui.servicePlanning,&QPushButton::clicked,this,&ServiceWidget::showPlanning);
     connect(ui.addService,&QPushButton::clicked,this,&ServiceWidget::onAdd);
     connect(ui.serviceFirstAdd,&QPushButton::clicked,this,&ServiceWidget::onAdd);
+    connect(ui.serviceScale, &QPushButton::clicked, this, [this] {
+        ScaleWeighingDialog dialog(this);
+        dialog.exec();
+    });
     connect(ui.serviceStatistics,&QPushButton::clicked,this,&ServiceWidget::showStatistics);
     connect(m_edit,&QPushButton::clicked,this,&ServiceWidget::editSelected);
     connect(m_view,&QPushButton::clicked,this,[this]{viewService(m_selectedId);});

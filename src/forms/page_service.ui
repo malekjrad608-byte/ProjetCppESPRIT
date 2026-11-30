@@ -785,6 +785,11 @@
                     </spacer>
                   </item>
                   <item>
+                    <widget class="QPushButton" name="serviceScale">
+                      <property name="text"><string>Balance Arduino</string></property>
+                    </widget>
+                  </item>
+                  <item>
                     <widget class="QPushButton" name="serviceStatistics">
                       <property name="minimumSize">
                         <size>

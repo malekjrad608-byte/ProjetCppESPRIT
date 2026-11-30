@@ -1,3 +1,12 @@
+#include <QStyle>
+#include <QAction>
+#include "gmailcomposer.h"
+#include "gmailprobe.h"
+#include <QtConcurrentRun>
+#include <QFutureWatcher>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <memory>
@@ -52,7 +61,6 @@
 #include <QFrame>
 #include <QTableWidget>
 #include <QHeaderView>
-#include <QProgressBar>
 #include "../models/employeequeries.h"
 
 #include <QMessageBox>
@@ -80,6 +88,185 @@
 #include "../widgets/animatedpanel.h"
 
 namespace {
+// Graphique personnalisé Qt (sans dépendance supplémentaire à Qt Charts).
+// Il compare la charge hebdomadaire à la disponibilité de chaque employé.
+class CourbeChargeWidget : public QWidget
+{
+public:
+    explicit CourbeChargeWidget(const QList<Employe::ChargeEmploye> &charges,
+                                QWidget *parent = nullptr)
+        : QWidget(parent), m_charges(charges)
+    {
+        setObjectName("employeeLoadChart");
+        setAccessibleName(tr("Charge et disponibilité par employé"));
+        QStringList details;
+        for (const auto &employe : charges)
+            details << tr("%1 %2 : %3 h de charge, %4 h disponibles")
+                           .arg(employe.prenom, employe.nom).arg(employe.charge).arg(employe.dispo);
+        setAccessibleDescription(details.join('\n'));
+        setFixedHeight(230);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setAttribute(Qt::WA_OpaquePaintEvent, false);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.fillRect(rect(), Qt::white);
+
+        if (m_charges.isEmpty()) {
+            p.setPen(QColor("#7A8B8F"));
+            p.drawText(rect(), Qt::AlignCenter,
+                       "Aucune donnée disponible pour cette semaine.");
+            return;
+        }
+
+        const QRectF plot(66.0, 43.0, qMax(120, width() - 92),
+                          qMax(120, height() - 132));
+
+        // Légende
+        p.setFont(QFont("Segoe UI", 9, QFont::DemiBold));
+        p.setPen(QColor("#2F8796"));
+        p.setBrush(QColor("#2F8796"));
+        p.drawEllipse(QPointF(78, 19), 4, 4);
+        p.drawText(QRectF(89, 9, 150, 20), Qt::AlignVCenter, "Charge (h)");
+        p.setPen(QColor("#E5A13A"));
+        p.setBrush(QColor("#E5A13A"));
+        p.drawEllipse(QPointF(210, 19), 4, 4);
+        p.drawText(QRectF(221, 9, 190, 20), Qt::AlignVCenter,
+                   "Disponibilité (h)");
+
+        double maximum = 5.0;
+        for (const Employe::ChargeEmploye &c : m_charges)
+            maximum = qMax(maximum, qMax(c.charge, c.dispo));
+        const double pas = qMax(1.0, std::ceil(maximum / 5.0));
+        const double maxAxe = pas * 5.0;
+
+        // Grille et graduations verticales.
+        p.setFont(QFont("Segoe UI", 8));
+        for (int i = 0; i <= 5; ++i) {
+            const double y = plot.bottom() - (plot.height() * i / 5.0);
+            p.setPen(QPen(QColor("#E8EFF2"), 1, Qt::DashLine));
+            p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
+            p.setPen(QColor("#7A8B8F"));
+            const QString valeur = QString::number(pas * i, 'f', 0);
+            p.drawText(QRectF(8, y - 9, 48, 18), Qt::AlignRight | Qt::AlignVCenter,
+                       valeur);
+        }
+        p.setPen(QPen(QColor("#C8D9DE"), 1.2));
+        p.drawLine(plot.bottomLeft(), plot.topLeft());
+        p.drawLine(plot.bottomLeft(), plot.bottomRight());
+
+        QVector<QPointF> pointsCharge;
+        QVector<QPointF> pointsDispo;
+        pointsCharge.reserve(m_charges.size());
+        pointsDispo.reserve(m_charges.size());
+        for (int i = 0; i < m_charges.size(); ++i) {
+            const double x = m_charges.size() == 1
+                ? plot.center().x()
+                : plot.left() + (plot.width() * i / (m_charges.size() - 1));
+            const auto yPour = [&](double valeur) {
+                return plot.bottom() - (qBound(0.0, valeur, maxAxe) / maxAxe)
+                                           * plot.height();
+            };
+            pointsCharge.append(QPointF(x, yPour(m_charges.at(i).charge)));
+            pointsDispo.append(QPointF(x, yPour(m_charges.at(i).dispo)));
+        }
+
+        auto tracerCourbe = [](const QVector<QPointF> &points) {
+            QPainterPath path;
+            if (points.isEmpty()) return path;
+            path.moveTo(points.first());
+            for (int i = 1; i < points.size(); ++i) {
+                const QPointF a = points.at(i - 1);
+                const QPointF b = points.at(i);
+                const qreal milieu = (a.x() + b.x()) / 2.0;
+                path.cubicTo(QPointF(milieu, a.y()),
+                             QPointF(milieu, b.y()), b);
+            }
+            return path;
+        };
+
+        const QPainterPath courbeCharge = tracerCourbe(pointsCharge);
+        if (!pointsCharge.isEmpty()) {
+            QPainterPath zone = courbeCharge;
+            zone.lineTo(pointsCharge.last().x(), plot.bottom());
+            zone.lineTo(pointsCharge.first().x(), plot.bottom());
+            zone.closeSubpath();
+            QLinearGradient remplissage(plot.topLeft(), plot.bottomLeft());
+            remplissage.setColorAt(0.0, QColor(47, 135, 150, 58));
+            remplissage.setColorAt(1.0, QColor(47, 135, 150, 5));
+            p.fillPath(zone, remplissage);
+        }
+
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor("#E5A13A"), 2.8, Qt::SolidLine,
+                      Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(tracerCourbe(pointsDispo));
+        p.setPen(QPen(QColor("#2F8796"), 3.4, Qt::SolidLine,
+                      Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(courbeCharge);
+
+        // Points et valeurs de charge.
+        p.setFont(QFont("Segoe UI", 8, QFont::DemiBold));
+        for (int i = 0; i < pointsCharge.size(); ++i) {
+            const QPointF pc = pointsCharge.at(i);
+            const QPointF pd = pointsDispo.at(i);
+            p.setPen(QPen(Qt::white, 1.5));
+            p.setBrush(QColor("#2F8796"));
+            p.drawEllipse(pc, 5.0, 5.0);
+            p.setBrush(QColor("#E5A13A"));
+            p.drawEllipse(pd, 4.0, 4.0);
+
+            p.setPen(QColor("#225A64"));
+            const QString valeur = QString::number(m_charges.at(i).charge, 'f', 1) + " h";
+            const QRectF texte(pc.x() - 28, pc.y() - 24, 56, 17);
+            p.drawText(texte, Qt::AlignCenter, valeur);
+        }
+
+        // Noms inclinés pour rester lisibles quand il y a plusieurs employés.
+        p.setFont(QFont("Segoe UI", 8));
+        p.setPen(QColor("#526970"));
+        const int pasEtiquette = qMax(1, (m_charges.size() + 9) / 10);
+        for (int i = 0; i < m_charges.size(); ++i) {
+            if (i % pasEtiquette != 0 && i != m_charges.size() - 1)
+                continue;
+            const QPointF point = pointsCharge.at(i);
+            QString nom = (m_charges.at(i).prenom + " " + m_charges.at(i).nom).trimmed();
+            if (nom.isEmpty()) nom = "Employé";
+            p.save();
+            const double xEtiquette = (i == 0 && m_charges.size() > 1)
+                ? qMax(116.0, point.x() + 2.0) : point.x() + 2.0;
+            p.translate(xEtiquette, plot.bottom() + 9);
+            p.rotate(-32);
+            p.drawText(QRectF(-112, 0, 108, 16), Qt::AlignRight | Qt::AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(nom, Qt::ElideRight, 108));
+            p.restore();
+        }
+
+        p.setPen(QColor("#7A8B8F"));
+        p.setFont(QFont("Segoe UI", 8));
+        p.drawText(QRectF(5, 0, 48, 18), Qt::AlignLeft | Qt::AlignVCenter,
+                   "Heures");
+    }
+
+private:
+    QList<Employe::ChargeEmploye> m_charges;
+};
+
+QStringList contactsEmployes()
+{
+    QStringList contacts;
+    for (const auto &employe : Employe::afficherTous()) {
+        const QString email = employe.getCourriel().trimmed();
+        if (!email.isEmpty())
+            contacts << QStringLiteral("%1 %2 <%3>").arg(employe.getPrenom(), employe.getNom(), email);
+    }
+    return contacts;
+}
+
 QDate semaineDebut(const QDate &date = QDate::currentDate())
 {
     return date.addDays(1 - date.dayOfWeek());
@@ -207,6 +394,10 @@ void GestionEmployes::construireUI() {
     connect(ui.addEmployee,&QPushButton::clicked,this,&GestionEmployes::ajouterEmploye);
     connect(ui.employeeLeavePdf,&QPushButton::clicked,this,&GestionEmployes::exportLeaveCertificate);
     connect(ui.employeeStatistics,&QPushButton::clicked,this,&GestionEmployes::showStatistics);
+    connect(ui.employeeMail, &QPushButton::clicked, this, [this] {
+        GmailComposerDialog composer(contactsEmployes(), {}, {}, {}, this);
+        composer.exec();
+    });
     connect(ui.employeeEvaluation,&QPushButton::clicked,this,&GestionEmployes::ouvrirEvaluationEmployes);
     connect(ui.employeeTaskPlanning,&QPushButton::clicked,this,&GestionEmployes::ouvrirPlanificationEquipe);
     connect(ui.editEmployee,&QPushButton::clicked,this,&GestionEmployes::modifierEmploye);
@@ -236,7 +427,7 @@ void GestionEmployes::showStatistics() {
                              "background: transparent;");
         mainL->addWidget(titre);
 
-        QLabel *sous = new QLabel("Charge hebdomadaire et répartition par poste");
+        QLabel *sous = new QLabel("Charge et disponibilité hebdomadaires");
         sous->setStyleSheet("font-size: 13px; color: #7A8B8F; background: transparent;");
         mainL->addWidget(sous);
 
@@ -348,96 +539,26 @@ void GestionEmployes::showStatistics() {
         alertLayout->addWidget(alertText);
         mainL->addWidget(alertFrame);
 
-        QLabel *titreTable = new QLabel("  Charge par employé");
-        titreTable->setStyleSheet("font-size: 16px; font-weight: bold; color: #225A64;"
-                                  "background: transparent;");
-        mainL->addWidget(titreTable);
-
-        QTableWidget *table = new QTableWidget; table->setObjectName("employeeLoadTable");
-        table->setColumnCount(5);
-        table->setHorizontalHeaderLabels(
-            {"Employé", "Poste", "Charge (h)", "Dispo (h)", "Taux de charge"});
-        table->setSelectionBehavior(QAbstractItemView::SelectRows);
-        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        table->setFocusPolicy(Qt::NoFocus);
-        table->setAlternatingRowColors(true);
-        table->verticalHeader()->setVisible(false);
-        table->verticalHeader()->setDefaultSectionSize(48);
-        // Afficher au minimum 3 employés sans devoir faire défiler le tableau.
-        table->setMinimumHeight(235);
-
-        table->horizontalHeader()->setMinimumHeight(45);
-        table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-        table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-        table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-        table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-        table->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
-
-        auto q = EmployeeQueries::workloadRanking(debutSemaineSql, finSemaineSql);
-
-        int row = 0;
-        while (q.next()) {
-            table->insertRow(row);
-
-            QString nom = q.value(2).toString() + " " + q.value(1).toString();
-            QString poste = q.value(2).toString();
-            double charge = q.value(3).toDouble();
-            double dispo = q.value(4).toDouble();
-            double taux = dispo > 0 ? (charge / dispo * 100.0) : (charge > 0 ? 100.0 : 0.0);
-
-            QTableWidgetItem *nomItem = new QTableWidgetItem(nom);
-            nomItem->setForeground(QColor("#225A64"));
-            QFont f = nomItem->font();
-            f.setBold(true);
-            nomItem->setFont(f);
-            table->setItem(row, 0, nomItem);
-
-            table->setItem(row, 1, new QTableWidgetItem(poste));
-
-            QTableWidgetItem *chargeItem = new QTableWidgetItem(
-                QString::number(charge, 'f', 1) + " h");
-            chargeItem->setTextAlignment(Qt::AlignCenter);
-            table->setItem(row, 2, chargeItem);
-
-            QTableWidgetItem *dispoItem = new QTableWidgetItem(
-                QString::number(dispo, 'f', 1) + " h");
-            dispoItem->setTextAlignment(Qt::AlignCenter);
-            dispoItem->setForeground(QColor("#7A8B8F"));
-            table->setItem(row, 3, dispoItem);
-
-            QWidget *tauxWidget = new QWidget;
-            QHBoxLayout *tauxL = new QHBoxLayout(tauxWidget);
-            tauxL->setContentsMargins(8, 4, 8, 4);
-            tauxL->setSpacing(8);
-
-            QString couleur;
-            if (taux > 80) couleur = "#AE5751";
-            else if (taux > 60) couleur = "#E8A13F";
-            else couleur = "#4A9E5C";
-
-            QProgressBar *bar = new QProgressBar;
-            bar->setRange(0, 100);
-            bar->setValue(qRound(taux));
-            bar->setTextVisible(false);
-            bar->setFixedHeight(8);
-            bar->setStyleSheet(QString(
-                                   "QProgressBar { background-color: #F0F4F8; border-radius: 4px; border: none; }"
-                                   "QProgressBar::chunk { background-color: %1; border-radius: 4px; }")
-                                   .arg(couleur));
-            tauxL->addWidget(bar, 1);
-
-            QLabel *tauxLabel = new QLabel(QString::number(qRound(taux)) + " %");
-            tauxLabel->setStyleSheet(QString(
-                                         "font-size: 12px; font-weight: bold; color: %1;"
-                                         "background: transparent; min-width: 45px; border: none;").arg(couleur));
-            tauxLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            tauxL->addWidget(tauxLabel);
-
-            table->setCellWidget(row, 4, tauxWidget);
-            row++;
+        QList<Employe::ChargeEmploye> charges;
+        auto ranking = EmployeeQueries::workloadRanking(debutSemaineSql, finSemaineSql);
+        while (ranking.next()) {
+            charges.append({ranking.value(0).toString(), ranking.value(1).toString(),
+                            ranking.value(2).toString(), ranking.value(3).toDouble(),
+                            ranking.value(4).toDouble()});
         }
 
-        mainL->addWidget(table, 1);
+        QLabel *titreCourbe = new QLabel("📈  Courbe de charge et disponibilité par employé");
+        titreCourbe->setStyleSheet("font-size: 16px; font-weight: bold; color: #225A64;"
+                                   "background: transparent;");
+        mainL->addWidget(titreCourbe);
+
+        QFrame *graphFrame = new QFrame;
+        graphFrame->setStyleSheet("QFrame { background: #FFFFFF; border: 1px solid #D7E9ED;"
+                                  "border-radius: 14px; }");
+        QVBoxLayout *graphLayout = new QVBoxLayout(graphFrame);
+        graphLayout->setContentsMargins(8, 3, 8, 3);
+        graphLayout->addWidget(new CourbeChargeWidget(charges, graphFrame));
+        mainL->addWidget(graphFrame);
 
         QFrame *basCard = new QFrame;
         basCard->setStyleSheet("QFrame { background-color: #E4F0F3;"
@@ -704,9 +825,10 @@ bool GestionEmployes::eventFilter(QObject *obj, QEvent *event)
 }
 
 // ==================== DIALOG FORMULAIRE ====================
-bool GestionEmployes::ouvrirDialog(Employe &e, bool modification)
+bool GestionEmployes::ouvrirDialog(Employe &e, bool modification, MailboxProbe probe)
 {
     if(!OracleConnection::isOracle())return ouvrirDialogDemo(e,modification);
+    if (!probe) probe = verifierGmailExiste;
     QDialog dlg(this);dlg.setObjectName("employeeForm");
     using VF=FormValidation::Field;
     struct FieldState {int state=0;QString message;};
@@ -748,6 +870,7 @@ bool GestionEmployes::ouvrirDialog(Employe &e, bool modification)
         form->addWidget(label, ligne, colonne, Qt::AlignVCenter);
         auto *validated=FormValidation::bind(champ,[states,champ] {
             const auto value=states->value(champ);
+            if (value.state == -2) return VF::neutral();
             return value.state<0?VF::invalid(value.message):value.state>0?VF::valid():VF::neutral();
         });
         feedback.insert(champ,validated);
@@ -1046,26 +1169,255 @@ bool GestionEmployes::ouvrirDialog(Employe &e, bool modification)
         definirEtatChamp(editTel, ok ? 1 : -1,
                          ok ? QString() : QStringLiteral("Le téléphone doit contenir exactement 8 chiffres."));
     };
-    auto actualiserCourriel = [&]() {
-        const QString valeur = editCourriel->text().trimmed();
-        if (valeur.isEmpty() && modification) {
-            definirEtatChamp(editCourriel, 0);
-            return;
+    QString hunterApiKey = qEnvironmentVariable("HUNTER_API_KEY").trimmed();
+    if (hunterApiKey.isEmpty()) {
+        // Repli : fichier hunter_api_key.txt (une ligne = la cle) a cote de l'exe,
+        // dans le dossier courant ou dans AppData.
+        const QStringList dossiers = {QCoreApplication::applicationDirPath(), QDir::currentPath(),
+                                      QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)};
+        for (const QString &dossier : dossiers) {
+            QFile f(QDir(dossier).filePath(QStringLiteral("hunter_api_key.txt")));
+            if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                hunterApiKey = QString::fromUtf8(f.readLine()).trimmed();
+                if (!hunterApiKey.isEmpty()) break;
+            }
         }
-        if (!Employe::gmailValide(valeur)) {
-            definirEtatChamp(editCourriel, -1,
-                             QStringLiteral("Saisissez une adresse Gmail valide (ex. nom.prenom@gmail.com)."));
+    }
+    QObject emailContext;
+    QNetworkAccessManager *hunterManager = new QNetworkAccessManager(&emailContext);
+    QTimer *hunterDebounce = new QTimer(&emailContext);
+    hunterDebounce->setSingleShot(true);
+    QNetworkReply *hunterReply = nullptr;
+    quint64 hunterGeneration = 0;
+    QString hunterEmailEnAttente;
+    QString courrielRejete;           // adresse refusee par Google (n'existe pas)
+    QString courrielConfirme;
+
+    std::function<void(const QString &, int, quint64)> lancerVerificationHunter;
+    lancerVerificationHunter = [&](const QString &email, int tentative, quint64 generation) {
+        if (generation != hunterGeneration || email != editCourriel->text().trimmed())
             return;
-        }
-        bool requeteOk = false;
-        const bool libre = Employe::courrielDisponible(valeur, idExclu, &requeteOk);
-        if (!requeteOk)
-            definirEtatChamp(editCourriel, -1, QStringLiteral("Impossible de vérifier le courriel dans Oracle."));
-        else if (!libre)
-            definirEtatChamp(editCourriel, -1, QStringLiteral("Ce courriel est déjà utilisé par un autre employé."));
-        else
-            definirEtatChamp(editCourriel, 1, "Format Gmail correct et courriel non utilisé. L'existence de la boîte mail n'est pas vérifiée.");
+
+        QUrl url(QStringLiteral("https://api.hunter.io/v2/email-verifier"));
+        QUrlQuery query;
+        query.addQueryItem(QStringLiteral("email"), email);
+        url.setQuery(query);
+
+        QNetworkRequest request(url);
+        request.setTransferTimeout(10000);
+        request.setRawHeader("X-API-KEY", hunterApiKey.toUtf8());
+        request.setHeader(QNetworkRequest::UserAgentHeader,
+                          QStringLiteral("ANIWORLD-Employee-Email-Check/1.0"));
+        QNetworkReply *reply = hunterManager->get(request);
+        hunterReply = reply;
+
+        QObject::connect(reply, &QNetworkReply::finished, &emailContext,
+                         [&, reply, email, tentative, generation]() {
+            if (hunterReply == reply)
+                hunterReply = nullptr;
+
+            const int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QNetworkReply::NetworkError networkError = reply->error();
+            const QByteArray contenu = reply->readAll();
+            reply->deleteLater();
+
+            // Ignore toute reponse liee a une ancienne valeur saisie.
+            if (generation != hunterGeneration || editCourriel->text().trimmed() != email)
+                return;
+
+            // Hunter peut renvoyer 202 pendant que le controle SMTP continue.
+            // On re-interroge le meme email pendant environ 20 secondes.
+            if (httpCode == 202) {
+                if (tentative < 14) {
+                    QTimer::singleShot(1500, &emailContext, [&, email, tentative, generation]() {
+                        lancerVerificationHunter(email, tentative + 1, generation);
+                    });
+                } else {
+                    definirEtatChamp(editCourriel, -1,
+                                     QStringLiteral("Hunter n'a pas termine la verification a temps. Reessayez."));
+                }
+                return;
+            }
+
+            if (networkError != QNetworkReply::NoError || httpCode != 200) {
+                QString message = QStringLiteral("Hunter n'a pas pu verifier cette adresse (HTTP %1).").arg(httpCode);
+                if (httpCode == 401)
+                    message = QStringLiteral("Cle API Hunter absente ou invalide. Verifiez HUNTER_API_KEY.");
+                else if (httpCode == 429 || httpCode == 403)
+                    message = QStringLiteral("Limite d'utilisation Hunter atteinte. Reessayez plus tard.");
+                else if (httpCode == 222)
+                    message = QStringLiteral("Le serveur email a interrompu la verification. Reessayez plus tard.");
+                definirEtatChamp(editCourriel, -1, message);
+                return;
+            }
+
+            QJsonParseError erreurJson;
+            const QJsonDocument document = QJsonDocument::fromJson(contenu, &erreurJson);
+            if (erreurJson.error != QJsonParseError::NoError || !document.isObject()) {
+                definirEtatChamp(editCourriel, -1,
+                                 QStringLiteral("Reponse Hunter illisible : verification impossible."));
+                return;
+            }
+
+            const QJsonObject data = document.object().value(QStringLiteral("data")).toObject();
+            const QString statut = data.value(QStringLiteral("status")).toString();
+            const QString resultatLegacy = data.value(QStringLiteral("result")).toString();
+            const bool smtpCheck = data.value(QStringLiteral("smtp_check")).toBool(false);
+            const bool smtpServer = data.value(QStringLiteral("smtp_server")).toBool(false);
+            const bool mxRecords = data.value(QStringLiteral("mx_records")).toBool(false);
+            const bool acceptAll = data.value(QStringLiteral("accept_all")).toBool(false) ||
+                                   statut == QLatin1String("accept_all");
+            const bool smtpBloque = data.value(QStringLiteral("block")).toBool(false);
+
+            // Pour Gmail/webmail, le simple fait que le domaine soit Gmail ne suffit pas.
+            // Il faut une confirmation SMTP positive (ou le resultat legacy deliverable)
+            // et il ne faut ni domaine accept-all ni blocage SMTP.
+            const bool webmailConfirmeParHunter =
+                statut == QLatin1String("webmail") &&
+                !acceptAll && !smtpBloque && mxRecords && smtpServer &&
+                (smtpCheck || resultatLegacy == QLatin1String("deliverable"));
+            const bool adresseConfirmee = statut == QLatin1String("valid") ||
+                                          webmailConfirmeParHunter;
+
+            if (adresseConfirmee) {
+                courrielConfirme = email;
+                bool requeteOk = false;
+                const bool libre = Employe::courrielDisponible(email, idExclu, &requeteOk);
+                if (!requeteOk) {
+                    definirEtatChamp(editCourriel, -1,
+                                     QStringLiteral("Hunter a confirme l'adresse, mais Oracle est inaccessible."));
+                } else if (!libre) {
+                    definirEtatChamp(editCourriel, -1,
+                                     QStringLiteral("Ce courriel est deja utilise par un autre employe."));
+                } else {
+                    definirEtatChamp(editCourriel, 1,
+                                     QStringLiteral("Adresse confirmee par Hunter et non utilisee dans Oracle."));
+                }
+            } else if (statut == QLatin1String("invalid") ||
+                       statut == QLatin1String("disposable")) {
+                definirEtatChamp(editCourriel, -1,
+                                 QStringLiteral("Hunter indique que cette adresse n'existe pas ou est temporaire."));
+            } else if (statut == QLatin1String("webmail")) {
+                definirEtatChamp(editCourriel, -1,
+                                 QStringLiteral("Hunter reconnait Gmail, mais n'a pas pu confirmer cette boite precise. Réessayez."));
+            } else if (acceptAll) {
+                definirEtatChamp(editCourriel, -1,
+                                 QStringLiteral("Hunter ne peut pas confirmer cette boite individuellement : réessayez."));
+            } else {
+                definirEtatChamp(editCourriel, -1,
+                                 QStringLiteral("Hunter n'a pas pu confirmer cette adresse (statut : %1).")
+                                     .arg(statut.isEmpty() ? QStringLiteral("inconnu") : statut));
+            }
+        });
     };
+
+    auto actualiserCourriel = [&](bool verifierAvecHunter) {
+        const QString valeur = editCourriel->text().trimmed();
+
+        ++hunterGeneration;
+        hunterDebounce->stop();
+        hunterEmailEnAttente.clear();
+        if (hunterReply) {
+            hunterReply->abort();
+            hunterReply = nullptr;
+        }
+
+        if (valeur.isEmpty()) {
+            definirEtatChamp(editCourriel, modification ? 0 : -1, QStringLiteral("Saisissez le courriel de l’employé."));
+            return;
+        }
+
+        if (!Employe::gmailValide(valeur)) {
+            definirEtatChamp(editCourriel, -1, tr("Saisissez une adresse Gmail valide."));
+            return;
+        }
+        if (!verifierAvecHunter) {
+            bool ok = false;
+            const bool libre = Employe::courrielDisponible(valeur, idExclu, &ok);
+            if (!ok) definirEtatChamp(editCourriel, -1, tr("Vérification Oracle indisponible."));
+            else if (!libre) definirEtatChamp(editCourriel, -1, tr("Ce courriel est déjà utilisé."));
+            else definirEtatChamp(editCourriel, 1);
+            return;
+        }
+
+        hunterEmailEnAttente = valeur;
+        definirEtatChamp(editCourriel, -2,
+                         QStringLiteral("Verification automatique de l'adresse en cours..."));
+        hunterDebounce->start(900);
+    };
+
+    // Verification automatique aupres de Google, en arriere-plan (l'interface ne gele pas).
+    auto lancerVerificationGoogle = [&](const QString &email, quint64 generation) {
+        definirEtatChamp(editCourriel, -2, QStringLiteral("Verification de l'adresse Gmail en cours..."));
+        auto *watcher = new QFutureWatcher<QPair<int, QString>>(&emailContext);
+        QObject::connect(watcher, &QFutureWatcher<QPair<int, QString>>::finished, &emailContext,
+                         [&, watcher, email, generation]() {
+            const QPair<int, QString> r = watcher->result();
+            watcher->deleteLater();
+            if (generation != hunterGeneration || email != editCourriel->text().trimmed())
+                return; // l'utilisateur a modifie l'adresse entre-temps
+            if (r.first == 1) {
+                courrielConfirme = email;
+                courrielRejete.clear();
+                definirEtatChamp(editCourriel, 1, QStringLiteral("Adresse Gmail verifiee : elle existe."));
+            } else if (r.first == 0) {
+                courrielRejete = email;
+                courrielConfirme.clear();
+                definirEtatChamp(editCourriel, -1, r.second);
+            } else if (!hunterApiKey.isEmpty()) {
+                lancerVerificationHunter(email, 0, generation);
+            } else {
+                definirEtatChamp(editCourriel, -1,
+                                 r.second + QStringLiteral(" Reessayez depuis un autre reseau."));
+            }
+        });
+        watcher->setFuture(QtConcurrent::run([email, probe]() {
+            QString detail;
+            const int res = probe(email, &detail);
+            return QPair<int, QString>(res, detail);
+        }));
+    };
+
+    QObject::connect(hunterDebounce, &QTimer::timeout, &emailContext, [&]() {
+        const QString email = hunterEmailEnAttente;
+        const quint64 generation = hunterGeneration;
+        if (email.isEmpty() || generation != hunterGeneration ||
+            email != editCourriel->text().trimmed())
+            return;
+
+        if (!Employe::gmailValide(email)) {
+            definirEtatChamp(editCourriel, -1,
+                             QStringLiteral("Saisissez une adresse Gmail complete et correctement formee."));
+            return;
+        }
+
+        bool requeteOk = false;
+        const bool libre = Employe::courrielDisponible(email, idExclu, &requeteOk);
+        if (!requeteOk) {
+            definirEtatChamp(editCourriel, -1,
+                             QStringLiteral("Impossible de verifier le courriel dans Oracle."));
+            return;
+        }
+        if (!libre) {
+            definirEtatChamp(editCourriel, -1,
+                             QStringLiteral("Ce courriel est deja utilise par un autre employe."));
+            return;
+        }
+
+        if (!courrielRejete.isEmpty() &&
+            email.compare(courrielRejete, Qt::CaseInsensitive) == 0) {
+            definirEtatChamp(editCourriel, -1, QStringLiteral("Cette adresse Gmail n'existe pas."));
+            return;
+        }
+        if (!courrielConfirme.isEmpty() &&
+            email.compare(courrielConfirme, Qt::CaseInsensitive) == 0) {
+            definirEtatChamp(editCourriel, 1,
+                             QStringLiteral("Adresse confirmée par le serveur."));
+            return;
+        }
+
+        lancerVerificationGoogle(email, generation);
+    });
     auto actualiserPoste = [&]() {
         const bool ok = comboPoste->currentIndex() > 0;
         definirEtatChamp(comboPoste, ok ? 1 : -1,
@@ -1129,7 +1481,15 @@ bool GestionEmployes::ouvrirDialog(Employe &e, bool modification)
     });
     connect(editAdresse, &QLineEdit::textChanged, &dlg, actualiserAdresse);
     connect(editTel, &QLineEdit::textChanged, &dlg, actualiserTelephone);
-    connect(editCourriel, &QLineEdit::textChanged, &dlg, actualiserCourriel);
+    connect(editCourriel, &QLineEdit::textChanged, &emailContext, [&] { actualiserCourriel(true); });
+    auto *retryMail = editCourriel->addAction(style()->standardIcon(QStyle::SP_BrowserReload),
+                                               QLineEdit::TrailingPosition);
+    retryMail->setToolTip("Revérifier cette adresse Gmail");
+    connect(retryMail, &QAction::triggered, &emailContext, [&] {
+        courrielRejete.clear();
+        courrielConfirme.clear();
+        actualiserCourriel(true);
+    });
     connect(comboPoste, qOverload<int>(&QComboBox::currentIndexChanged), &dlg, actualiserPoste);
     connect(dateEmb, &QDateEdit::dateChanged, &dlg, actualiserDateEmbauche);
     connect(comboContrat, qOverload<int>(&QComboBox::currentIndexChanged), &dlg, actualiserContrat);
@@ -1146,7 +1506,7 @@ bool GestionEmployes::ouvrirDialog(Employe &e, bool modification)
     actualiserNaissance();
     actualiserAdresse();
     actualiserTelephone();
-    actualiserCourriel();
+    actualiserCourriel(false);
     actualiserPoste();
     actualiserDateEmbauche();
     actualiserContrat();
@@ -1163,7 +1523,8 @@ bool GestionEmployes::ouvrirDialog(Employe &e, bool modification)
     // Controle de saisie (C++) : le dialogue reste ouvert tant que la saisie est invalide
     connect(btns, &QDialogButtonBox::accepted, &dlg, [&]() {
         actualiserCin();
-        actualiserCourriel();
+        if (etatsChamps.value(editCourriel) >= 0)
+            actualiserCourriel(false);
         actualiserBouton();
         FormValidation::validate(&dlg);
         if (!btnValider->isEnabled()) return;
@@ -2133,7 +2494,7 @@ void GestionEmployes::ouvrirEvaluationEmployes()
     actionsLayout->addWidget(btnPdf);
 
     QPushButton *btnGmail = new QPushButton("✉️  Envoyer par Gmail");
-    btnGmail->setObjectName("btnPrimary");
+    btnGmail->setObjectName("evaluationMail");
     btnGmail->setMinimumHeight(42);
     btnGmail->setCursor(Qt::PointingHandCursor);
     btnGmail->setVisible(false);
@@ -2413,24 +2774,12 @@ void GestionEmployes::ouvrirEvaluationEmployes()
             QMessageBox::warning(&dlg, "Adresse manquante", "Aucune adresse courriel n'est enregistrée pour cet employé.");
             return;
         }
-        QUrl url("https://mail.google.com/mail/");
-        QUrlQuery query;
-        query.addQueryItem("view", "cm");
-        query.addQueryItem("fs", "1");
-        query.addQueryItem("to", destinataire);
-        query.addQueryItem("su", "Évaluation professionnelle - " +
-                           (employeSelectionne.getPrenom() + " " + employeSelectionne.getNom()).trimmed());
-        query.addQueryItem("body", "Bonjour " + employeSelectionne.getPrenom() + ",\n\n" +
-                           construireTexteReview() +
-                           "\n\nCordialement,\nResponsable du centre\n\n" +
-                           "Remarque : vous pouvez joindre le PDF exporté depuis ANIWORLD avant d'envoyer ce message.");
-        url.setQuery(query);
-        if (!QDesktopServices::openUrl(url)) {
-            QMessageBox::warning(&dlg, "Gmail", "Impossible d'ouvrir Gmail dans le navigateur. Vérifiez la connexion Internet et l'application associée aux liens web.");
-            return;
-        }
-        QMessageBox::information(&dlg, "Gmail ouvert",
-                                 "Gmail a été ouvert avec le destinataire, le sujet et le contenu de l'évaluation préremplis.\n\nVérifiez le message puis cliquez sur Envoyer dans Gmail. Pour joindre le PDF, exportez-le avec le bouton PDF puis ajoutez-le au message.");
+        const QString subject = "Évaluation professionnelle - " +
+                                (employeSelectionne.getPrenom() + " " + employeSelectionne.getNom()).trimmed();
+        const QString body = "Bonjour " + employeSelectionne.getPrenom() + ",\n\n" +
+                             construireTexteReview() + "\n\nCordialement,\nResponsable du centre";
+        GmailComposerDialog composer(contactsEmployes(), destinataire, subject, body, &dlg);
+        composer.exec();
     });
 
     connect(btnFermer, &QPushButton::clicked, &dlg, &QDialog::accept);
