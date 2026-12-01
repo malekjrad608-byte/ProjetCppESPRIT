@@ -11,7 +11,7 @@ La fenêtre propose uniquement Tableau de bord et Services. Aucun module de gest
 
 ## Base de données
 
-La copie utilise la même base Oracle et le même DSN que le projet intégré. Les paramètres sont dans `src/database/connection.h`. Les comptes application Services et Admin sont acceptés par cette copie. Aucune création/migration de table n'est exécutée.
+La connexion utilise le DSN Oracle du groupe. Le fichier `%LOCALAPPDATA%/ANIWORLD/ANIWORLD/oracle.ini` accepte les clés `dsn`, `username` et `passwordFile` dans la section `[oracle]`. Sous Windows, `passwordFile` désigne le fichier chiffré par DPAPI pour le compte Windows qui lance l’application. Les variables d’environnement `ANIWORLD_ORACLE_DSN`, `ANIWORLD_ORACLE_USER` et `ANIWORLD_ORACLE_PASSWORD` permettent aussi de configurer la connexion et sont prioritaires. La copie accepte les rôles Services et Admin.
 
 Les modifications de Services portent donc sur la base commune existante. Les propriétaires déjà enregistrés sont lus dans MEDICAL pour le champ Propriétaire ; les employés sont lus pour le planning. Ces lectures indispensables restent dans des classes de modèle, sans copier les CRUD ou les interfaces des autres gestions. Une suppression reste soumise aux clés étrangères Oracle.
 

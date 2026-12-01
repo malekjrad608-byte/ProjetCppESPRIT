@@ -80,3 +80,11 @@ SOURCES += $$PWD/src/widgets/servicecurve.cpp
 HEADERS += $$PWD/src/models/modulesupplements.h
 
 SOURCES += $$PWD/src/models/modulesupplements.cpp
+
+QT += serialport
+SOURCES += $$PWD/src/dialogs/scaleweighingdialog.cpp
+HEADERS += $$PWD/src/dialogs/scaleweighingdialog.h
+SOURCES += $$PWD/src/arduino/arduino.cpp
+HEADERS += $$PWD/src/arduino/arduino.h
+SOURCES += $$PWD/src/arduino/arduinousbbadge.cpp
+HEADERS += $$PWD/src/arduino/arduinousbbadge.h

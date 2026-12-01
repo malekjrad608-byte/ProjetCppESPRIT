@@ -1,3 +1,4 @@
+#include "../arduino/arduinousbbadge.h"
 #include "loginwindow.h"
 #include "loginvisuals.h"
 #include "../ui/motion.h"
@@ -228,6 +229,7 @@ void LoginWindow::buildUi()
     closeButton->setFixedSize(30, 30);
     closeButton->setAccessibleName("Close window");
     closeButton->setToolTip("Close");
+    windowControls->addWidget(new ArduinoUsbBadge(this));
     windowControls->addWidget(motionToggle);
     windowControls->addStretch();
     windowControls->addWidget(minimize);
@@ -603,7 +605,8 @@ void LoginWindow::handleLogin()
         return;
     }
 
-    m_role = Accounts::authenticate(user,pass);
+    QString loginError;
+    m_role = Accounts::authenticate(user,pass,&loginError);
     if(m_role!=Accounts::Role::Admin && m_role!=Accounts::Role::Services)m_role=Accounts::Role::None;
     const bool recoveredAccount =
         m_demoMode && !m_recoveredAccount.isEmpty()
@@ -623,7 +626,7 @@ void LoginWindow::handleLogin()
         resetRecoveryState();
         emit loginSucceeded(user);
     } else {
-        showMessage("Invalid username or password. Please try again.", true);
+        showMessage(loginError.isEmpty() ? QStringLiteral("Invalid username or password. Please try again.") : loginError, true);
     }
 }
 

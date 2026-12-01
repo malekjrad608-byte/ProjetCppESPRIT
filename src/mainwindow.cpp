@@ -1,3 +1,4 @@
+#include "arduino/arduinousbbadge.h"
 #include <QFileInfo>
 #include "mainwindow.h"
 #include "ui/design.h"
@@ -65,7 +66,7 @@ MainWindow::MainWindow(bool demo,QWidget *parent):QMainWindow(parent),m_demo(dem
     auto *side=new SidebarSurface; side->setFixedWidth(224);
     auto *sidebar=new QVBoxLayout(side); sidebar->setContentsMargins(12,12,12,14); sidebar->setSpacing(3);
     auto *brandRow=new QHBoxLayout; brandRow->setSpacing(7);
-    auto *brandLogo=new AnimatedLogo; brandLogo->setFixedSize(42,42); brandRow->addWidget(brandLogo);
+    auto *brandLogo=new AnimatedLogo; brandRow->addWidget(brandLogo);
     connect(brandLogo,&QAbstractButton::clicked,this,[this] { navigate(Accounts::allows(m_role,0)?0:Accounts::homePage(m_role)); });
     auto *brandText=new QVBoxLayout; brandText->setSpacing(2); brandText->addStretch();
     auto *name=Design::label("ANIWORLD"); name->setStyleSheet("font-size:17px;font-weight:700;color:#263E46;letter-spacing:1px;"); brandText->addWidget(name);
@@ -129,6 +130,7 @@ MainWindow::MainWindow(bool demo,QWidget *parent):QMainWindow(parent),m_demo(dem
     mode->setStyleSheet("background:#E6F0F3;color:#3B7481;border-radius:7px;padding:8px 11px;font-size:11px;");
     mode->setToolTip(demo?"Données fictives. Les modifications disparaissent à la fermeture.":DatabaseManager::instance().storagePath());
     topLayout->addWidget(mode,0,Qt::AlignVCenter);
+    topLayout->addWidget(new ArduinoUsbBadge(top),0,Qt::AlignVCenter);
     auto *motionToggle=Design::button("Animations","motion","toggle"); motionToggle->setObjectName("motionToggle");
     motionToggle->setCheckable(true); motionToggle->setChecked(Motion::instance().enabled());
     motionToggle->setAccessibleName("Activer ou désactiver les animations");

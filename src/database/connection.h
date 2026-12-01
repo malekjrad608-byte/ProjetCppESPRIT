@@ -20,7 +20,7 @@ public:
     /****************************/
 
     static Connection& createInstance(); // Méthode qui retourne une référence unique
-    bool createConnection();  // Méthode utilisée pour établir la connexion à la base
+    bool createConnection(const QString &configPath = {});  // Méthode utilisée pour établir la connexion à la base
 
 private:
 
@@ -30,7 +30,7 @@ private:
     // Parametres Oracle communs aux cinq gestions.
     const QString m_dsn = "Source_Projet2A18";
     const QString m_userName = "rawand";
-    const QString m_password = "rawand123123";
+
 
     /******Méthodes privées*****/
     /**************************/
