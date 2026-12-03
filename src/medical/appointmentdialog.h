@@ -9,7 +9,7 @@
 
 class QTableWidget;
 class QLabel;
-class SmsService;
+class EmailService;
 
 // Liste des rendez-vous (prévus et manqués) avec l'état des SMS ; envoi manuel possible.
 // Les SMS automatiques sont lancés par la fenêtre principale (voir MainWindow::checkAppointments).
@@ -32,7 +32,7 @@ private:
     QList<RendezVous> m_rows;
     QTableWidget *m_table;
     QLabel *m_status;
-    SmsService *m_sms;
+    EmailService *m_sms;
 };
 
 #endif // APPOINTMENTDIALOG_H

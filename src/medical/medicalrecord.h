@@ -36,7 +36,10 @@ struct MedicalInfo {
 
 class MedicalRecord {
 private:
-  QString telephone;
+  QString email, telephone;
+ public:
+ QString getEmail() const { return email; }
+ void setEmail(const QString &address) { email = address.trimmed(); }
 public:
   QString getTelephone() const { return telephone; }
   void setTelephone(const QString &value) { telephone=value; }

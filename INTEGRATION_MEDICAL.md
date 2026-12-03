@@ -1,4 +1,14 @@
-# Integration Medical — 16 novembre 2026
+# Intégration des dossiers médicaux
+
+## Version formulaire-8
+
+La page **Dossiers médicaux** donne accès au frigo vaccinal, aux rappels et à la veille sanitaire. Le menu **Fichier** ouvre les rendez-vous, les exports et les notifications par SMS. Dans **Statistiques → Diagnostics**, le sélecteur affiche un diagnostic ou toutes les courbes ensemble. L’onglet **Vaccinations** conserve les indicateurs par espèce.
+
+Le bouton **Frigo** ouvre le suivi de température et le choix des ports Arduino. Pour une démonstration, régler la température puis cliquer sur **Envoyer cette température**. Le dialogue indique la source de chaque mesure. Dans le schéma Oracle à cinq tables, l’historique des températures reste en mémoire pendant la session. Les sketches des cartes se trouvent dans `arduino/chaine_du_froid`.
+
+La configuration de Brevo et le stockage des contacts sont décrits dans [le guide des rappels par e-mail](src/medical/EMAIL_BREVO.md).
+
+## Intégration du 16 novembre 2026
 
 Module fourni : `C:\Users\malek\Downloads\ANIWORLD_projet_seul_formulaire (4)\standalone`.
 Projet integre : `gestion_service.pro`.

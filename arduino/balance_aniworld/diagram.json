@@ -3,175 +3,43 @@
   "author": "ANIWORLD",
   "editor": "wokwi",
   "parts": [
-    {
-      "type": "wokwi-arduino-uno",
-      "id": "uno",
-      "top": 158,
-      "left": 8,
-      "attrs": {}
-    },
-    {
-      "type": "wokwi-hx711",
-      "id": "hx",
-      "top": -20,
-      "left": -155,
-      "attrs": {
-        "type": "5kg"
-      }
-    },
-    {
-      "type": "wokwi-pushbutton",
-      "id": "tare",
-      "top": 74,
-      "left": 82,
-      "attrs": {
-        "color": "green",
-        "label": "TARE",
-        "key": "T"
-      }
-    },
-    {
-      "type": "wokwi-pushbutton",
-      "id": "measure",
-      "top": 74,
-      "left": 203,
-      "attrs": {
-        "color": "blue",
-        "label": "MESURER",
-        "key": "M"
-      }
-    },
-    {
-      "type": "wokwi-led",
-      "id": "led",
-      "top": 50,
-      "left": 334,
-      "attrs": {
-        "color": "green",
-        "label": "STABLE"
-      }
-    },
-    {
-      "type": "wokwi-resistor",
-      "id": "r",
-      "top": 111,
-      "left": 300,
-      "attrs": {
-        "value": "220"
-      }
-    },
-    {
-      "type": "wokwi-buzzer",
-      "id": "buzzer",
-      "top": 176,
-      "left": 360,
-      "attrs": {
-        "volume": "0.15"
-      }
-    },
-    {
-      "type": "wokwi-text",
-      "id": "title",
-      "top": -145,
-      "left": -130,
-      "attrs": {
-        "text": "ANIWORLD  |  Balance intelligente",
-        "fontSize": "22",
-        "color": "#267a89"
-      }
-    }
+    {"type":"wokwi-breadboard-half","id":"bb1","top":-124,"left":60,"attrs":{}},
+    {"type":"wokwi-arduino-uno","id":"uno","top":148,"left":95,"attrs":{}},
+    {"type":"wokwi-hx711","id":"hx","top":-85,"left":-195,"attrs":{"type":"5kg"}},
+    {"type":"wokwi-pushbutton-6mm","id":"tare","top":-33.6,"left":109.2,"rotate":90,"attrs":{"color":"green","label":"TARE","key":"T"}},
+    {"type":"wokwi-pushbutton-6mm","id":"measure","top":-33.6,"left":205.2,"rotate":90,"attrs":{"color":"blue","label":"MESURER","key":"M"}},
+    {"type":"wokwi-led","id":"led","top":-115,"left":301,"attrs":{"color":"green","label":"STABLE"}},
+    {"type":"wokwi-resistor","id":"r","top":-39.4,"left":287.05,"rotate":90,"attrs":{"value":"220"}},
+    {"type":"wokwi-buzzer","id":"buzzer","top":-36,"left":433,"attrs":{"volume":"0.15"}},
+    {"type":"wokwi-text","id":"title","top":-198,"left":26,"attrs":{"text":"ANIWORLD | Balance 5 kg","fontSize":"22","color":"#267a89"}}
   ],
   "connections": [
-    [
-      "hx:VCC",
-      "uno:5V",
-      "red",
-      [
-        "h-12",
-        "v125"
-      ]
-    ],
-    [
-      "hx:GND",
-      "uno:GND.1",
-      "black",
-      [
-        "h-20",
-        "v135"
-      ]
-    ],
-    [
-      "hx:DT",
-      "uno:2",
-      "green",
-      [
-        "h-28",
-        "v145"
-      ]
-    ],
-    [
-      "hx:SCK",
-      "uno:3",
-      "orange",
-      [
-        "h-36",
-        "v155"
-      ]
-    ],
-    [
-      "tare:1.l",
-      "uno:4",
-      "green",
-      []
-    ],
-    [
-      "tare:2.l",
-      "uno:GND.1",
-      "black",
-      []
-    ],
-    [
-      "measure:1.l",
-      "uno:5",
-      "blue",
-      []
-    ],
-    [
-      "measure:2.l",
-      "uno:GND.1",
-      "black",
-      []
-    ],
-    [
-      "uno:6",
-      "r:1",
-      "green",
-      []
-    ],
-    [
-      "r:2",
-      "led:A",
-      "green",
-      []
-    ],
-    [
-      "led:C",
-      "uno:GND.2",
-      "black",
-      []
-    ],
-    [
-      "buzzer:1",
-      "uno:GND.2",
-      "black",
-      []
-    ],
-    [
-      "buzzer:2",
-      "uno:7",
-      "purple",
-      []
-    ]
+    ["tare:1.l","bb1:6t.e","",["$bb"]],
+    ["tare:2.l","bb1:4t.e","",["$bb"]],
+    ["tare:1.r","bb1:6b.f","",["$bb"]],
+    ["tare:2.r","bb1:4b.f","",["$bb"]],
+    ["measure:1.l","bb1:16t.e","",["$bb"]],
+    ["measure:2.l","bb1:14t.e","",["$bb"]],
+    ["measure:1.r","bb1:16b.f","",["$bb"]],
+    ["measure:2.r","bb1:14b.f","",["$bb"]],
+    ["led:A","bb1:26t.a","",["$bb"]],
+    ["led:C","bb1:25t.a","",["$bb"]],
+    ["r:1","bb1:25t.b","",["$bb"]],
+    ["r:2","bb1:25b.f","",["$bb"]],
+    ["uno:5V","bb1:bp.2","red",["v20","h-185"]],
+    ["uno:GND.2","bb1:bn.1","black",["v30","h-205"]],
+    ["hx:VCC","bb1:bp.1","red",["h-10","v110"]],
+    ["hx:GND","bb1:bn.2","black",["h-20","v128"]],
+    ["hx:DT","uno:2","green",["h-30","v144","h480"]],
+    ["hx:SCK","uno:3","orange",["h-40","v157","h480"]],
+    ["uno:4","tare:1.l","green",["v-26"]],
+    ["uno:5","measure:1.l","blue",["v-38"]],
+    ["tare:2.l","bb1:bn.3","black",["v0"]],
+    ["measure:2.l","bb1:bn.12","black",["v0"]],
+    ["uno:6","bb1:26t.c","teal",["v-52","h64"]],
+    ["bb1:25b.j","bb1:bn.20","black",["v0"]],
+    ["buzzer:1","bb1:bn.25","black",["v15"]],
+    ["buzzer:2","uno:7","purple",["v100"]]
   ],
   "dependencies": {}
 }

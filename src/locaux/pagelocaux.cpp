@@ -107,9 +107,7 @@ void PageLocaux::setupUi() {
     m_search->addAction(Icons::icon("search",Theme::Muted,16),QLineEdit::LeadingPosition);
     m_table->setColumnCount(7);m_table->setHorizontalHeaderLabels({"ID","Local","Type","Étage","Occupation","État","Nettoyage"});
     if(OracleConnection::isOracle()) {
-        m_table->setColumnCount(8);m_table->setHorizontalHeaderLabels({"ID local","Nom local","Type","Étage","Capacité","Spécialité","État","ID service"});
-
-        m_bar->parentWidget()->hide();
+        m_table->setColumnCount(8);m_table->setHorizontalHeaderLabels({"ID local","Nom local","Type","Étage","Occupation","Spécialité","État","ID service"});
     }
     m_table->verticalHeader()->hide();m_table->verticalHeader()->setDefaultSectionSize(42);
     m_table->horizontalHeader()->setHighlightSections(false);m_table->horizontalHeader()->setMinimumHeight(40);
@@ -281,7 +279,7 @@ void PageLocaux::updateTable(const QList<Local> &list)
 
         auto *type = new QTableWidgetItem(l.type);
         auto *floor = new QTableWidgetItem(l.floorText());
-        auto *occ = new QTableWidgetItem(OracleConnection::isOracle()?QString::number(l.capacity):QStringLiteral("%1 / %2").arg(l.occupancy).arg(l.capacity));
+        auto *occ = new QTableWidgetItem(QStringLiteral("%1 / %2").arg(l.occupancy).arg(l.capacity));
 
         QColor bg, fg;
         auto *state = new QTableWidgetItem(l.stateText());
@@ -475,8 +473,26 @@ void PageLocaux::modifySelected(const std::function<bool(Local &)> &fn)
     if (!cur)
         return;
     Local copy = *cur;
-    if (fn(copy) && !m_repo->update(copy))
+    const int previousOccupancy = copy.getOccupancy();
+    if (!fn(copy))
+        return;
+    if (!m_repo->update(copy)) {
         m_toast->showMessage(QStringLiteral("Modification non effectuée : ") + m_repo->lastError());
+        return;
+    }
+    const int occupancy = copy.getOccupancy();
+    QString message;
+    if (occupancy > previousOccupancy)
+        message = tr("Animal affecté à %1 (%2 / %3)").arg(copy.getName()).arg(occupancy).arg(copy.getCapacity());
+    else if (occupancy < previousOccupancy && occupancy > 0)
+        message = tr("Animal retiré de %1 (%2 / %3)").arg(copy.getName()).arg(occupancy).arg(copy.getCapacity());
+    else if (previousOccupancy > 0)
+        message = tr("%1 est vide — à nettoyer").arg(copy.getName());
+    else if (copy.getCleaning() == CleaningState::Clean)
+        message = tr("%1 est propre — disponible").arg(copy.getName());
+    else
+        message = tr("%1 signalé à nettoyer").arg(copy.getName());
+    m_toast->showMessage(message);
 }
 
 // ================================================================ fonctionnalites avancees

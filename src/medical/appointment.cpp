@@ -4,7 +4,7 @@
 #include "../models/modulesupplements.h"
 #include <QJsonObject>
 #include <QUuid>
-static QJsonObject toJson(const RendezVous &v) { return {{"idRdv",v.idRdv},{"idAnimal",v.idAnimal},{"nomAnimal",v.nomAnimal},{"proprietaire",v.proprietaire},{"telephone",v.telephone},{"motif",v.motif},{"dateRdv",v.dateRdv.toString(Qt::ISODate)},{"statut",v.statut},{"smsRappel",v.smsRappel.toString(Qt::ISODate)},{"smsManque",v.smsManque.toString(Qt::ISODate)}}; }
+static QJsonObject toJson(const RendezVous &v) { return {{"idRdv",v.idRdv},{"idAnimal",v.idAnimal},{"nomAnimal",v.nomAnimal},{"proprietaire",v.proprietaire},{"telephone",v.telephone},{"email",v.email},{"motif",v.motif},{"dateRdv",v.dateRdv.toString(Qt::ISODate)},{"statut",v.statut},{"smsRappel",v.smsRappel.toString(Qt::ISODate)},{"smsManque",v.smsManque.toString(Qt::ISODate)}}; }
 
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -48,6 +48,7 @@ QList<RendezVous> RdvManager::lireBase()
  v.nomAnimal=o["nomAnimal"].toString();
  v.proprietaire=o["proprietaire"].toString();
  v.telephone=o["telephone"].toString();
+ v.email=o["email"].toString();
  v.motif=o["motif"].toString();
  v.dateRdv=QDateTime::fromString(o["dateRdv"].toString(),Qt::ISODate);
  v.statut=o["statut"].toString();
@@ -69,7 +70,8 @@ QList<RendezVous> RdvManager::lireBase()
             r.idAnimal     = RappelsDb::idAnimalTexte(l.refAnimal);
             r.nomAnimal    = l.nom;
             r.proprietaire = l.proprietaire;
-            r.telephone    = l.telephone;
+            r.telephone = l.telephone;
+            r.email = f.value(5);
             r.dateRdv      = QDateTime::fromString(f[0], Qt::ISODate);
             r.statut       = f[1];
             r.motif        = f.size() > 2 ? f[2] : QString();
@@ -113,8 +115,15 @@ QList<RendezVous> &RdvManager::demo(const QVector<MedicalRecord> &records)
 
 QList<RendezVous> RdvManager::tous(const QVector<MedicalRecord> &records)
 {
-    Q_UNUSED(records);
     QList<RendezVous> all = lireBase();
+    for (auto &rdv : all) {
+        if (!rdv.email.isEmpty()) continue;
+        for (const auto &record : records)
+            if (record.getIdAnimal().compare(rdv.idAnimal, Qt::CaseInsensitive) == 0 && !record.getEmail().isEmpty()) {
+                rdv.email = record.getEmail();
+                break;
+            }
+    }
     std::sort(all.begin(), all.end(), [](const RendezVous &a, const RendezVous &b) { return a.dateRdv < b.dateRdv; });
     return all;
 }
@@ -135,15 +144,18 @@ bool RdvManager::prochain(const QString &idAnimal, const QVector<MedicalRecord> 
     return false;
 }
 
-QString RdvManager::dernierTelephone(const QString &idAnimal, const QVector<MedicalRecord> &records)
+QString RdvManager::dernierEmail(const QString &idAnimal, const QVector<MedicalRecord> &records)
 {
+    for (const auto &record : records)
+        if (record.getIdAnimal().compare(idAnimal, Qt::CaseInsensitive) == 0 && !record.getEmail().isEmpty())
+            return record.getEmail();
     const QList<RendezVous> list = pourAnimal(idAnimal, records);
     for (int i = list.size() - 1; i >= 0; --i)
-        if (!list[i].telephone.trimmed().isEmpty())
-            return list[i].telephone;
+        if (!list[i].email.trimmed().isEmpty())
+            return list[i].email;
     for (const Vaccination &v : VaccinationManager::derniers(records))
-        if (v.idAnimal.compare(idAnimal, Qt::CaseInsensitive) == 0 && !v.telephone.trimmed().isEmpty())
-            return v.telephone;
+        if (v.idAnimal.compare(idAnimal, Qt::CaseInsensitive) == 0 && !v.email.trimmed().isEmpty())
+            return v.email;
     return QString();
 }
 
@@ -173,7 +185,7 @@ bool RdvManager::planifier(RendezVous &r, const QVector<MedicalRecord> &records)
     }
 
     const QString entry=QString("%1|%2|%3||").arg(r.dateRdv.toString(Qt::ISODate),
-        RappelsDb::nettoyer(r.statut),RappelsDb::nettoyer(r.motif));
+        RappelsDb::nettoyer(r.statut),RappelsDb::nettoyer(r.motif)) + "|" + RappelsDb::nettoyer(r.email);
     if (!RappelsDb::ajouterEntree(r.idAnimal,"RAPPELS_RDV",entry,r.telephone,&r.idRdv)) return false;
     for(const auto &old:pourAnimal(r.idAnimal,records))
         if(!old.idRdv.contains(':') && old.statut=="Prévu") changerStatut(old.idRdv,"Annulé");
@@ -261,4 +273,16 @@ QList<RdvSmsAction> RdvManager::aEnvoyer(const QVector<MedicalRecord> &records, 
             out.append({ r, true });                        // rendez-vous manqué (pas plus de 14 jours après)
     }
     return out;
+}
+
+QString RdvManager::dernierTelephone(const QString &idAnimal, const QVector<MedicalRecord> &records)
+{
+    const QList<RendezVous> list = pourAnimal(idAnimal, records);
+    for (int i = list.size() - 1; i >= 0; --i)
+        if (!list[i].telephone.trimmed().isEmpty())
+            return list[i].telephone;
+    for (const Vaccination &v : VaccinationManager::derniers(records))
+        if (v.idAnimal.compare(idAnimal, Qt::CaseInsensitive) == 0 && !v.telephone.trimmed().isEmpty())
+            return v.telephone;
+    return QString();
 }

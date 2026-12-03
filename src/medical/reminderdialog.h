@@ -11,7 +11,7 @@ class QTableWidget;
 class QLabel;
 class QPushButton;
 class QCheckBox;
-class SmsService;
+class EmailService;
 
 // DM-I1 : fenêtre d'alerte "Rappels vaccinaux".
 // Affiche les animaux dont un vaccin est en retard ou à renouveler (30 jours),
@@ -23,7 +23,7 @@ public:
     explicit ReminderDialog(const QVector<MedicalRecord> &records, QWidget *parent = nullptr);
 
     // Envoi automatique au démarrage (option cochée dans la fenêtre) : renvoie le nombre de SMS lancés
-    static int envoyerAutomatiquement(const QVector<MedicalRecord> &records, SmsService *sms);
+    static int envoyerAutomatiquement(const QVector<MedicalRecord> &records, EmailService *sms);
     static bool autoSendEnabled();
 
 private slots:
@@ -45,7 +45,7 @@ private:
     QLabel *m_summary;
     QLabel *m_status;
     QCheckBox *m_autoSend;
-    SmsService *m_sms;
+    EmailService *m_sms;
 };
 
 #endif // REMINDERDIALOG_H

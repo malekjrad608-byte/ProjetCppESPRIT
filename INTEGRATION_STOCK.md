@@ -2,6 +2,7 @@
 
 ## Sources intégrées
 
+- Mise à jour Stock du 1er décembre 2026 : `ANIWORLD_Stock_Ameliore_5_Gestions_Connecte/ANIWORLD_Stock_Ameliore`.
 - Stock v4 : `C:/Users/malek/Downloads/stock crud v2/ANIWORLD_Stock_Ameliore_QtOnly_v4/ANIWORLD_Stock_Ameliore`.
 - Médical, Employés, Locaux : `C:/Users/malek/Downloads/ProjetCppESPRIT-integration-medicaux-employes-locale/ProjetCppESPRIT-integration-medicaux-employes-locale`.
 - Guide : `C:/Users/malek/Downloads/GUIDE_Integration _couche_Métier (2).pdf`.
@@ -16,11 +17,17 @@ La navigation et les droits restent dans MainWindow. Chaque module conserve sa c
 
 ## Modules
 
-- **Stock** : recherche, tri, CRUD, mouvements, péremption, statistiques, fournisseurs, achats/import PDF, bon de commande PDF réimportable, alertes et préparation d'une notification au local. La réception valide toutes les lignes dans une seule transaction Oracle. Les articles existants gardent leur ID, local, type et date de péremption ; une nouvelle référence exige un local. Le retrait garde une quantité zéro. Le remplacement crée une nouvelle référence.
+- **Stock** : recherche, tri, CRUD, accès direct à l’ajout d’article depuis « Enregistrer un mouvement », suivi de péremption, statistiques, fournisseurs, achats/import PDF, bon de commande PDF réimportable, notifications système des nouvelles alertes et préparation d'un message au local. La réception valide toutes les lignes dans une seule transaction Oracle. Les articles existants gardent leur ID, local, type et date de péremption ; une nouvelle référence exige un local.
 - **Services** : le bouton Facture est disponible avec Oracle. Le document utilise le propriétaire/référence et le tarif relus depuis SERVICE. Le PDF est un document de facturation ; aucun nouveau champ de paiement ou table de facture n'est créé.
 - **Locaux** : formulaire intégré dans la page, gestion d'occupation et de nettoyage, affectation intelligente, plan de la clinique, statistiques, rapport PDF et alertes. Le choix du service utilise les IDs de SERVICE.
 - **Médical** : dossiers, propriétaire saisissable, espèces/races, recherche, statistiques, fiche animal PDF, rendez-vous, vaccinations/rappels, veille sanitaire et suggestions. Le responsable est choisi dans EMPLOYER. Les envois manuels de SMS nécessitent une passerelle configurée ; aucun message n'est envoyé par la vérification de l'intégration.
 - **Employés** : CRUD des attributs existants, statistiques, planning de services conservé, nouvelle planification de tâches avec contrôle des conflits et de la capacité, évaluations avec historique et PDF.
+
+### Stock connecté
+
+Le filtre Local et la recherche utilisent le nom du dépôt et la référence du service. Le choix du local intervient dans la fiche article, le remplacement de lot et la réception de facture. La proposition de référence tient compte du dépôt choisi. Les bons de commande PDF indiquent le local et restent réimportables.
+
+Pour une alerte, le premier employé du service par identifiant ayant un courriel renseigné sert de contact. Le message est prérempli et modifiable. Plusieurs destinataires donnent lieu à des brouillons séparés. La configuration historique `[notifications] localEmail` sert de repli. La transmission s’effectue depuis le client e-mail du poste.
 
 ## Oracle conservé
 

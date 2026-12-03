@@ -1,6 +1,8 @@
 #include "healthwatchdialog.h"
-#include "smsservice.h"
+#include "emailservice.h"
 #include "appointment.h"
+#include "treatmentadvisor.h"
+#include "coldchain.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -14,7 +16,20 @@
 #include <QMap>
 #include <utility>
 
-namespace { enum Col { CNiveau, CType, CDiag, CAnimaux, CPeriode, CCount }; }
+namespace {
+enum Col { CNiveau, CType, CDiag, CTraitement, CAnimaux, CPeriode, CCount };
+
+// Traitements proposés pour la maladie (historique des dossiers, sinon base de connaissances) : à valider par le vétérinaire
+QStringList traitementsProposes(const HealthAlert &a, const QVector<MedicalRecord> &records)
+{
+    QStringList noms;
+    const QList<TreatmentSuggestion> l = TreatmentAdvisor::suggerer(a.diagnostic, a.especes.value(0), QString(), QString(),
+                                                                    records, {}, QString(), 3);
+    for (const TreatmentSuggestion &t : l)
+        noms << t.nom;
+    return noms;
+}
+}
 
 HealthWatchDialog::HealthWatchDialog(const QVector<MedicalRecord> &records, QWidget *parent)
     : QDialog(parent), m_records(records)
@@ -23,8 +38,8 @@ HealthWatchDialog::HealthWatchDialog(const QVector<MedicalRecord> &records, QWid
     resize(1100, 640);
 
     m_alerts = HealthWatch::analyser(records);
-    m_sms = new SmsService(this);
-    connect(m_sms, &SmsService::finished, this, [this](const QString &, bool ok, bool simulated, const QString &info) {
+    m_sms = new EmailService(this);
+    connect(m_sms, &EmailService::finished, this, [this](const QString &, bool ok, bool simulated, const QString &info) {
         if (ok && !simulated) {
             ++m_smsOk;
         } else {                                   // jamais compté comme envoyé si ce n'est pas un vrai envoi
@@ -32,7 +47,7 @@ HealthWatchDialog::HealthWatchDialog(const QVector<MedicalRecord> &records, QWid
             if (m_smsError.isEmpty()) m_smsError = info;
         }
         if (--m_smsPending <= 0)
-            m_status->setText(QString("SMS de prévention : %1 envoyé(s), %2 échec(s).%3")
+            m_status->setText(QString("E-mails de prévention : %1 envoyé(s), %2 échec(s).%3")
                                   .arg(m_smsOk).arg(m_smsFail)
                                   .arg(m_smsError.isEmpty() ? QString() : " Dernière erreur : " + m_smsError));
     });
@@ -57,9 +72,22 @@ HealthWatchDialog::HealthWatchDialog(const QVector<MedicalRecord> &records, QWid
     sub->setWordWrap(true);
     root->addWidget(sub);
 
+    // Alerte chaîne du froid (Arduino) : affichée avec les alertes sanitaires
+    auto *frigo = new QLabel();
+    frigo->setWordWrap(true);
+    frigo->setStyleSheet("background:#FBEAEA; color:#B42318; font-weight:700; border-radius:8px; padding:8px 12px;");
+    auto majFrigo = [frigo]() {
+        const QString m = ColdChain::instance()->messageAlerte();
+        frigo->setText(m);
+        frigo->setVisible(!m.isEmpty());
+    };
+    majFrigo();
+    connect(ColdChain::instance(), &ColdChain::changed, this, majFrigo);
+    root->addWidget(frigo);
+
     m_table = new QTableWidget(m_alerts.size(), CCount);
     m_table->setObjectName("statisticsTable");
-    m_table->setHorizontalHeaderLabels({"Niveau", "Type", "Diagnostic", "Animaux concernés", "Période"});
+    m_table->setHorizontalHeaderLabels({"Niveau", "Type", "Diagnostic", "Traitement", "Animaux concernés", "Période"});
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -78,6 +106,19 @@ HealthWatchDialog::HealthWatchDialog(const QVector<MedicalRecord> &records, QWid
         m_table->setItem(i, CNiveau, niveau);
         m_table->setItem(i, CType, new QTableWidgetItem(a.type == HealthAlert::Foyer ? "Foyer possible" : "Récidive"));
         m_table->setItem(i, CDiag, new QTableWidgetItem(a.diagnostic));
+        {
+            QStringList courts;                       // dans le tableau : uniquement les noms des traitements
+            for (const QString &t : a.traitements)
+                courts << t.section(QString::fromUtf8(" — "), 0, 0);
+            const bool propose = courts.isEmpty();
+            if (propose)
+                courts = traitementsProposes(a, m_records);
+            auto *tr = new QTableWidgetItem(courts.isEmpty() ? QString::fromUtf8("Non renseigné")
+                                            : courts.join(" ; ") + (propose ? QString::fromUtf8("  (proposé)") : QString()));
+            if (courts.isEmpty()) tr->setForeground(QColor("#8A8A8A"));
+            tr->setToolTip(propose ? QString::fromUtf8("Proposition à valider par le vétérinaire") : a.traitements.join("\n"));
+            m_table->setItem(i, CTraitement, tr);
+        }
         m_table->setItem(i, CAnimaux, new QTableWidgetItem(a.animaux.join(", ")));
         m_table->setItem(i, CPeriode, new QTableWidgetItem(QString("%1 → %2")
             .arg(fr.toString(a.dates.first(), "dd/MM/yyyy"), fr.toString(a.dates.last(), "dd/MM/yyyy"))));
@@ -97,7 +138,7 @@ HealthWatchDialog::HealthWatchDialog(const QVector<MedicalRecord> &records, QWid
     buttons->addStretch();
     auto *btnClose = new QPushButton("Fermer");
     btnClose->setObjectName("outlineButton");
-    auto *btnSms = new QPushButton(QString::fromUtf8("📩  Prévenir les propriétaires (SMS)"));
+    auto *btnSms = new QPushButton(QString::fromUtf8("📩  Prévenir les propriétaires (e-mail)"));
     btnSms->setObjectName("primaryButton");
     buttons->addWidget(btnClose);
     buttons->addWidget(btnSms);
@@ -136,7 +177,23 @@ void HealthWatchDialog::onSelectionChanged()
     html += "<p><b>Animaux concernés :</b></p><ul>";
     for (const QString &n : a.animaux)
         html += "<li>" + n.toHtmlEscaped() + "</li>";
-    html += "</ul><h3>Pistes à valider</h3><p>" + a.conseil.toHtmlEscaped() + "</p>";
+    html += "</ul><h3>Traitement pour cette maladie</h3>";
+    if (!a.traitements.isEmpty()) {
+        html += "<p><b>Enregistré dans les dossiers :</b></p><ul>";
+        for (const QString &t : a.traitements)
+            html += "<li>" + t.toHtmlEscaped() + "</li>";
+        html += "</ul>";
+    }
+    {
+        const QStringList prop = traitementsProposes(a, m_records);
+        if (!prop.isEmpty()) {
+            html += "<p><b>Traitement habituel proposé :</b> " + prop.join(" · ").toHtmlEscaped()
+                    + "<br><i>Proposition à valider par le vétérinaire (historique des dossiers, sinon base de connaissances).</i></p>";
+        } else if (a.traitements.isEmpty()) {
+            html += "<p><i>Aucun traitement connu pour cette maladie.</i></p>";
+        }
+    }
+    html += "<h3>Pistes à valider</h3><p>" + a.conseil.toHtmlEscaped() + "</p>";
     m_details->setHtml(html);
 }
 
@@ -144,27 +201,27 @@ void HealthWatchDialog::onSendSms()
 {
     const int row = m_table->currentRow();
     if (row < 0 || row >= m_alerts.size()) {
-        QMessageBox::information(this, "SMS", "Sélectionnez d'abord une alerte.");
+        QMessageBox::information(this, "E-mail", "Sélectionnez d'abord une alerte.");
         return;
     }
     const HealthAlert &a = m_alerts[row];
 
-    // Pas de service SMS configuré : on n'envoie rien et on ne prétend pas avoir envoyé.
+    // Pas de service e-mail configuré : on n'envoie rien et on ne prétend pas avoir envoyé.
     if (!m_sms->isConfigured()) {
-        m_status->setText("Aucun SMS envoyé : service SMS non configuré.");
-        QMessageBox::warning(this, "SMS non configuré",
-            "Aucun service SMS n'est configuré : aucun SMS n'a été envoyé.\n\n"
-            "Définissez les variables d'environnement ANIWORLD_SMS_SID, ANIWORLD_SMS_TOKEN et "
-            "ANIWORLD_SMS_FROM (compte Twilio), puis relancez l'application.");
+        m_status->setText("Aucun e-mail envoyé : service e-mail non configuré.");
+        QMessageBox::warning(this, "E-mail non configuré",
+            "Aucun service e-mail n'est configuré : aucun e-mail n'a été envoyé.\n\n"
+            "Définissez les variables d'environnement ANIWORLD_BREVO_KEY (clé API Brevo) et "
+            "ANIWORLD_EMAIL_FROM (expéditeur validé dans Brevo), puis relancez l'application.");
         return;
     }
 
-    // Un SMS par numéro de propriétaire : plusieurs animaux d'un même foyer sont regroupés.
+    // Un e-mail par adresse de propriétaire : plusieurs animaux d'un même foyer sont regroupés.
     struct Envoi { QString tel, texte, ref; };
     QMap<QString, QStringList> animauxParTelephone;
     int sansNumero = 0;
     for (int i = 0; i < a.idAnimaux.size(); ++i) {
-        const QString tel = SmsService::normalizePhone(RdvManager::dernierTelephone(a.idAnimaux[i], m_records));
+        const QString tel = EmailService::normalizeEmail(RdvManager::dernierEmail(a.idAnimaux[i], m_records));
         if (tel.isEmpty()) { ++sansNumero; continue; }
         QString nom = a.animaux[i];
         const int parenthese = nom.lastIndexOf(" (");
@@ -176,20 +233,20 @@ void HealthWatchDialog::onSendSms()
     for (auto it = animauxParTelephone.cbegin(); it != animauxParTelephone.cend(); ++it) {
         const QString noms = it.value().join(", ");
         const QString texte = a.type == HealthAlert::Foyer
-            ? QString("ANIWORLD : plusieurs cas de %1 ont ete signales a la clinique. Surveillez : %2 (isolement des malades, hygiene) "
-                      "et contactez-nous au moindre symptome.").arg(a.diagnostic, noms)
-            : QString("ANIWORLD : %1 a deja ete soigne plusieurs fois pour %2. Merci de prendre rendez-vous pour un controle "
-                      "approfondi.").arg(noms, a.diagnostic);
+            ? QString::fromUtf8("Plusieurs cas de %1 ont été signalés à la clinique. Surveillez : %2 (isolement des animaux malades, hygiène) "
+                              "et contactez-nous au moindre symptôme.").arg(a.diagnostic, noms)
+            : QString::fromUtf8("%1 a déjà été soigné plusieurs fois pour %2. Merci de prendre rendez-vous pour un contrôle "
+                              "approfondi.").arg(noms, a.diagnostic);
         envois.append({ it.key(), texte, QString("VEILLE|%1").arg(it.key()) });
     }
     if (envois.isEmpty()) {
-        QMessageBox::warning(this, "SMS", "Aucun numéro de téléphone connu pour les animaux concernés.\n"
-                                          "Le numéro est récupéré depuis un rendez-vous ou une vaccination enregistrée pour l'animal.");
+        QMessageBox::warning(this, "E-mail", "Aucune adresse e-mail connue pour les animaux concernés.\n"
+                                          "L'adresse est récupérée depuis un rendez-vous ou une vaccination enregistrée pour l'animal.");
         return;
     }
     if (QMessageBox::question(this, "Confirmation",
-            QString("Envoyer %1 SMS de prévention ?%2").arg(envois.size())
-                .arg(sansNumero ? QString("\n(%1 animal(aux) sans numéro seront ignorés)").arg(sansNumero) : QString())) != QMessageBox::Yes)
+            QString("Envoyer %1 e-mail(s) de prévention ?%2").arg(envois.size())
+                .arg(sansNumero ? QString("\n(%1 animal(aux) sans e-mail seront ignorés)").arg(sansNumero) : QString())) != QMessageBox::Yes)
         return;
 
     m_smsOk = m_smsFail = 0;

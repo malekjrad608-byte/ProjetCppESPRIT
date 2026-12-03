@@ -204,3 +204,19 @@ SOURCES += $$PWD/src/arduino/arduino.cpp
 HEADERS += $$PWD/src/arduino/arduino.h
 SOURCES += $$PWD/src/arduino/arduinousbbadge.cpp
 HEADERS += $$PWD/src/arduino/arduinousbbadge.h
+
+HEADERS += $$PWD/src/stock/stocklocationchoice.h
+
+DEFINES += HAVE_SERIALPORT
+SOURCES += $$PWD/src/medical/coldchain.cpp
+HEADERS += $$PWD/src/medical/coldchain.h
+SOURCES += $$PWD/src/medical/coldchaindialog.cpp
+HEADERS += $$PWD/src/medical/coldchaindialog.h
+SOURCES += $$PWD/src/medical/emailservice.cpp
+HEADERS += $$PWD/src/medical/emailservice.h
+SOURCES += $$PWD/src/medical/smsappointmentdialog.cpp
+HEADERS += $$PWD/src/medical/smsappointmentdialog.h
+SOURCES += $$PWD/src/medical/smsreminderdialog.cpp
+HEADERS += $$PWD/src/medical/smsreminderdialog.h
+SOURCES += $$PWD/src/medical/smshealthwatchdialog.cpp
+HEADERS += $$PWD/src/medical/smshealthwatchdialog.h

@@ -21,7 +21,7 @@
 struct RendezVous
 {
     QString idRdv;
-    QString idAnimal, nomAnimal, proprietaire, telephone;
+    QString idAnimal, nomAnimal, proprietaire, telephone, email;
     QString motif;
     QDateTime dateRdv;
     QString statut = "Prévu";
@@ -52,6 +52,7 @@ public:
 
     // Dernier numéro connu du propriétaire (rendez-vous, puis vaccinations)
     static QString dernierTelephone(const QString &idAnimal, const QVector<MedicalRecord> &records);
+    static QString dernierEmail(const QString &idAnimal, const QVector<MedicalRecord> &records);
 
     // Met à jour les statuts (Venu / Manqué) d'après les consultations enregistrées
     static void majStatuts(const QVector<MedicalRecord> &records, const QDateTime &now = QDateTime::currentDateTime());

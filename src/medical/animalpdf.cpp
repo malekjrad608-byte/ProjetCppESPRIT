@@ -72,7 +72,7 @@ bool AnimalPdf::exporter(const QString &idAnimal, const QVector<MedicalRecord> &
     int manques = 0;
     for (const RendezVous &r : rdvs) if (r.statut == "Manqué") ++manques;
 
-    QString tel = RdvManager::dernierTelephone(idAnimal, records);
+    QString tel = RdvManager::dernierEmail(idAnimal, records);
 
     // ---- HTML
     QString html;
@@ -94,7 +94,7 @@ bool AnimalPdf::exporter(const QString &idAnimal, const QVector<MedicalRecord> &
                      cell(QString("<b>Poids :</b> %1 kg").arg(last.getPoids(), 0, 'f', 1)),
                      cell("<b>Propriétaire :</b> " + esc(last.getProprietaire())));
     html += QString("<tr>%1%2%3</tr>")
-                .arg(cell("<b>Téléphone :</b> " + esc(tel)),
+                .arg(cell("<b>E-mail :</b> " + esc(tel)),
                      cell("<b>Allergies :</b> " + esc(last.getAllergies())),
                      cell("<b>Vaccinations :</b> " + esc(last.getStatutVaccination())));
     html += "</table><br>";

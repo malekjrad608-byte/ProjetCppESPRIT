@@ -20,7 +20,7 @@ struct Vaccination
 
     QString idVaccin;
     QString idAnimal, nomAnimal, espece, proprietaire;
-    QString telephone;          // numéro du propriétaire (SMS)
+    QString telephone, email;          // numéro du propriétaire (SMS)
     QString nomVaccin;
     QDate dateVaccin;
     QDate dateRappel;
@@ -57,6 +57,7 @@ public:
 
     static bool ajouter(Vaccination &v);                         // génère idVaccin
     static bool enregistrerTelephone(const QString &idVaccin, const QString &tel);
+    static bool enregistrerEmail(const QString &idVaccin, const QString &tel);
     static bool marquerSmsEnvoye(const QString &idVaccin, const QDate &date);
 
     // Statut "À jour" / "À renouveler" d'un animal d'après ses rappels (vide = aucun vaccin suivi)

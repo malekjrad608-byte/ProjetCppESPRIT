@@ -34,6 +34,7 @@ struct HealthAlert
     QStringList especes;
     QList<QDate> dates;          // dates des consultations concernées (triées)
     QString conseil;             // pistes à valider par le vétérinaire
+    QStringList traitements;     // traitements déjà enregistrés dans les dossiers pour cette maladie ("Traitement — animaux")
 };
 
 class HealthWatch

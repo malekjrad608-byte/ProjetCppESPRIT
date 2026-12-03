@@ -18,6 +18,29 @@ void StatsCurveWidget::setData(const QStringList &labels, const QVector<int> &va
     m_labels = labels;
     m_values = values;
     m_title = title;
+    m_seriesNames.clear();
+    m_seriesValues.clear();
+    m_seriesColors.clear();
+    m_hover = -1;
+    update();
+}
+
+void StatsCurveWidget::setSeriesData(const QStringList &labels, const QStringList &names,
+                                     const QVector<QVector<int>> &values, const QString &title)
+{
+    m_labels = labels;
+    m_seriesNames = names;
+    m_seriesValues = values;
+    m_seriesColors.clear();
+    const QVector<QColor> palette = { QColor("#1E5A68"), QColor("#D46A45"), QColor("#6D8F3D"),
+        QColor("#8056A1"), QColor("#D39A22"), QColor("#3979B8"), QColor("#C24E76"), QColor("#3A9B8F"),
+        QColor("#7A6B58"), QColor("#5966B3"), QColor("#A34D2C"), QColor("#718C9B") };
+    for (int i = 0; i < names.size(); ++i)
+        m_seriesColors << palette[i % palette.size()];
+    m_values.clear();
+    for (const auto &series : values)
+        for (int v : series) m_values << v;
+    m_title = title;
     m_hover = -1;
     update();
 }
@@ -31,7 +54,7 @@ static int niceMax(int v)
 
 QPointF StatsCurveWidget::pointAt(int i, const QRectF &plot, int maxY) const
 {
-    const int n = m_values.size();
+    const int n = m_labels.size();
     const qreal x = n > 1 ? plot.left() + plot.width() * i / (n - 1) : plot.center().x();
     const qreal y = plot.bottom() - plot.height() * m_values[i] / qreal(maxY);
     return QPointF(x, y);
@@ -72,7 +95,7 @@ void StatsCurveWidget::paintEvent(QPaintEvent *)
                    QString::number(maxY * t / ticks));
     }
 
-    const int n = m_values.size();
+    const int n = m_labels.size();
     // étiquettes de l'axe X (on en saute si trop serrées)
     const int skip = qMax(1, qCeil(n / qMax(1.0, plot.width() / 52.0)));
     for (int i = 0; i < n; ++i) {
@@ -82,50 +105,49 @@ void StatsCurveWidget::paintEvent(QPaintEvent *)
         p.drawText(QRectF(pt.x() - 30, plot.bottom() + 8, 60, 18), Qt::AlignCenter, m_labels.value(i));
     }
 
-    // courbe lissée (Bézier cubique)
-    QVector<QPointF> pts;
-    for (int i = 0; i < n; ++i) pts << pointAt(i, plot, maxY);
-
-    QPainterPath line;
-    line.moveTo(pts[0]);
-    for (int i = 1; i < n; ++i) {
-        const qreal dx = (pts[i].x() - pts[i - 1].x()) / 2.0;
-        line.cubicTo(QPointF(pts[i - 1].x() + dx, pts[i - 1].y()),
-                     QPointF(pts[i].x() - dx, pts[i].y()), pts[i]);
-    }
-
-    if (n > 1) {   // zone sous la courbe
-        QPainterPath area = line;
-        area.lineTo(pts.last().x(), plot.bottom());
-        area.lineTo(pts.first().x(), plot.bottom());
-        area.closeSubpath();
-        QLinearGradient g(0, plot.top(), 0, plot.bottom());
-        g.setColorAt(0, QColor(74, 146, 160, 90));
-        g.setColorAt(1, QColor(74, 146, 160, 5));
-        p.setPen(Qt::NoPen);
-        p.setBrush(g);
-        p.drawPath(area);
-    }
-
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(QColor("#1E5A68"), 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawPath(line);
-
-    for (int i = 0; i < n; ++i) {
-        const bool h = (i == m_hover);
-        p.setPen(QPen(QColor("#1E5A68"), 2));
-        p.setBrush(h ? QColor("#1E5A68") : QColor("#FFFFFF"));
-        p.drawEllipse(pts[i], h ? 6.0 : 4.0, h ? 6.0 : 4.0);
-        if (m_values[i] > 0 || h) {
-            p.setPen(QColor("#176078"));
-            p.drawText(QRectF(pts[i].x() - 20, pts[i].y() - 24, 40, 16), Qt::AlignCenter,
-                       QString::number(m_values[i]));
+    const int seriesCount = m_seriesValues.size();
+    if (seriesCount == 0) {
+        QVector<QPointF> pts;
+        for (int i = 0; i < n; ++i) pts << pointAt(i, plot, maxY);
+        QPainterPath line; line.moveTo(pts[0]);
+        for (int i = 1; i < n; ++i) {
+            const qreal dx = (pts[i].x() - pts[i - 1].x()) / 2.0;
+            line.cubicTo(QPointF(pts[i - 1].x() + dx, pts[i - 1].y()), QPointF(pts[i].x() - dx, pts[i].y()), pts[i]);
         }
+        p.setBrush(Qt::NoBrush); p.setPen(QPen(QColor("#1E5A68"), 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); p.drawPath(line);
+        for (int i = 0; i < n; ++i) {
+            const bool h = i == m_hover;
+            p.setPen(QPen(QColor("#1E5A68"), 2)); p.setBrush(h ? QColor("#1E5A68") : QColor("#FFFFFF"));
+            p.drawEllipse(pts[i], h ? 6.0 : 4.0, h ? 6.0 : 4.0);
+            if (m_values[i] > 0 || h) { p.setPen(QColor("#176078")); p.drawText(QRectF(pts[i].x()-20, pts[i].y()-24,40,16), Qt::AlignCenter, QString::number(m_values[i])); }
+        }
+        return;
+    }
+
+    // All diagnostic series share one scale and are drawn by default.
+    for (int s = 0; s < seriesCount; ++s) {
+        const auto &values = m_seriesValues[s];
+        if (values.isEmpty()) continue;
+        QVector<QPointF> pts;
+        for (int i = 0; i < values.size(); ++i) {
+            const qreal x = values.size() > 1 ? plot.left() + plot.width() * i / (values.size() - 1) : plot.center().x();
+            const qreal y = plot.bottom() - plot.height() * values[i] / qreal(maxY);
+            pts << QPointF(x, y);
+        }
+        QPainterPath line; line.moveTo(pts[0]);
+        for (int i = 1; i < pts.size(); ++i) {
+            const qreal dx = (pts[i].x() - pts[i - 1].x()) / 2.0;
+            line.cubicTo(QPointF(pts[i - 1].x()+dx, pts[i - 1].y()), QPointF(pts[i].x()-dx, pts[i].y()), pts[i]);
+        }
+        const QColor color = m_seriesColors.value(s, QColor("#1E5A68"));
+        p.setBrush(Qt::NoBrush); p.setPen(QPen(color, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); p.drawPath(line);
+        for (const QPointF &pt : pts) { p.setPen(Qt::NoPen); p.setBrush(color); p.drawEllipse(pt, 3.2, 3.2); }
     }
 }
 
 void StatsCurveWidget::mouseMoveEvent(QMouseEvent *e)
 {
+    if (!m_seriesValues.isEmpty()) return;
     if (m_values.isEmpty()) return;
     const QRectF plot(46, 44, width() - 46 - 24, height() - 44 - 36);
     const int maxY = niceMax(*std::max_element(m_values.begin(), m_values.end()));

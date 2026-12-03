@@ -3,6 +3,16 @@
 #include <QString>
 #include <QVariant>
 #include <QVector>
+struct StockLocation {
+  int id = 0;
+  QString name, type;
+  int floor = 0;
+  QString serviceRef, contactName, email;
+  QString label() const {
+    return serviceRef.isEmpty() ? name : name + " (" + serviceRef + ")";
+  }
+};
+
 class StockRecord {
 public:
   StockRecord() = default;
@@ -16,6 +26,14 @@ public:
   int threshold = 1;
   QDate expiry;
   int localId = 0;
+  StockLocation location;
+  QString locationLabel() const {
+    if (!location.name.isEmpty()) return location.label();
+    return localId > 0 ? QString("Local #%1").arg(localId) : QStringLiteral("Non affecté");
+  }
+  QString movementLabel() const {
+    return article + (nomArticle.isEmpty() ? QString() : " — " + nomArticle) + " — " + lot + " — " + locationLabel();
+  }
   static bool afficher(QVector<StockRecord> *items, qint64 *revision,
                        QString *error);
   static bool enregistrer(const QVector<StockRecord> &items, qint64 *revision,

@@ -3,6 +3,11 @@
 
 #include <QDate>
 #include <QString>
+#include <QStringList>
+#include <QSet>
+
+class QSystemTrayIcon;
+class QTimer;
 #include <QVector>
 #include <QWidget>
 
@@ -25,8 +30,12 @@ public:
     ~StockWidget() override = default;
 
     void refresh();
+    void setAlertNotificationsEnabled(bool enabled);
+    void setLocations(const QVector<StockLocation> &rooms);
     void focusSearch();
     bool exportInventoryPdf(const QString &path,QString *error=nullptr) const;
+signals:
+    void systemAlertRequested(const QString &message);
 protected:
     void paintEvent(QPaintEvent *) override;
 
@@ -37,7 +46,6 @@ private slots:
     void editSelectedItem();
     void deleteSelectedItem();
     void showStatistics();
-    void manageExpiryItems();
     void openPurchasesModule();
     void openAlertsModule();
     void openReplenishmentModule();
@@ -45,7 +53,7 @@ private slots:
 private:
     void setupUi();
     void loadDemoData();
-    bool loadOracle();
+    bool loadOracle(bool quiet = false);
     bool persistStock();
     qint64 m_revision=0;
     bool m_storageReady=true;
@@ -63,10 +71,15 @@ private:
     QStandardItemModel *tableModel = nullptr;
     QLineEdit *searchLineEdit = nullptr;
     QComboBox *categoryFilter = nullptr;
+    QVector<StockLocation> locations;
+    QComboBox *localFilter = nullptr;
     QComboBox *sortFilter = nullptr;
     QComboBox *stateFilter = nullptr;
     QLabel *footerLabel = nullptr;
     QPushButton *alertsNavButton=nullptr;
+    QTimer *alertTimer = nullptr;
+    QSet<QStringList> notifiedAlerts;
+    QSystemTrayIcon *trayIcon = nullptr;
     QVector<StockRecord> items;
 };
 

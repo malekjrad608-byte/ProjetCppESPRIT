@@ -3,7 +3,7 @@
 #include "../models/modulesupplements.h"
 #include <QJsonObject>
 #include <QUuid>
-static QJsonObject toJson(const Vaccination &v) { return {{"idVaccin",v.idVaccin},{"idAnimal",v.idAnimal},{"nomAnimal",v.nomAnimal},{"espece",v.espece},{"proprietaire",v.proprietaire},{"telephone",v.telephone},{"nomVaccin",v.nomVaccin},{"dateVaccin",v.dateVaccin.toString(Qt::ISODate)},{"dateRappel",v.dateRappel.toString(Qt::ISODate)},{"dateSms",v.dateSms.toString(Qt::ISODate)}}; }
+static QJsonObject toJson(const Vaccination &v) { return {{"idVaccin",v.idVaccin},{"idAnimal",v.idAnimal},{"nomAnimal",v.nomAnimal},{"espece",v.espece},{"proprietaire",v.proprietaire},{"telephone",v.telephone},{"email",v.email},{"nomVaccin",v.nomVaccin},{"dateVaccin",v.dateVaccin.toString(Qt::ISODate)},{"dateRappel",v.dateRappel.toString(Qt::ISODate)},{"dateSms",v.dateSms.toString(Qt::ISODate)}}; }
 
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -64,6 +64,7 @@ QList<Vaccination> VaccinationManager::tousLesVaccins()
  v.espece=o["espece"].toString();
  v.proprietaire=o["proprietaire"].toString();
  v.telephone=o["telephone"].toString();
+ v.email=o["email"].toString();
  v.nomVaccin=o["nomVaccin"].toString();
  v.dateVaccin=QDate::fromString(o["dateVaccin"].toString(),Qt::ISODate);
  v.dateRappel=QDate::fromString(o["dateRappel"].toString(),Qt::ISODate);
@@ -85,7 +86,8 @@ QList<Vaccination> VaccinationManager::tousLesVaccins()
             v.nomAnimal    = l.nom;
             v.espece       = l.espece;
             v.proprietaire = l.proprietaire;
-            v.telephone    = l.telephone;
+            v.telephone = l.telephone;
+            v.email = f.value(4);
             v.nomVaccin    = f[0];
             v.dateVaccin   = QDate::fromString(f[1], Qt::ISODate);
             v.dateRappel   = QDate::fromString(f[2], Qt::ISODate);
@@ -133,7 +135,6 @@ QList<Vaccination> &VaccinationManager::demo(const QVector<MedicalRecord> &recor
 
 QList<Vaccination> VaccinationManager::derniers(const QVector<MedicalRecord> &records)
 {
-    Q_UNUSED(records);
     const QList<Vaccination> all = tousLesVaccins();
 
     QMap<QString, Vaccination> latest;       // clé = animal|vaccin
@@ -143,6 +144,14 @@ QList<Vaccination> VaccinationManager::derniers(const QVector<MedicalRecord> &re
         if (it == latest.end() || v.dateVaccin > it->dateVaccin
             || (v.dateVaccin == it->dateVaccin && v.idVaccin > it->idVaccin))
             latest.insert(key, v);
+    }
+    for (auto &v : latest) {
+        if (!v.email.isEmpty()) continue;
+        for (const auto &record : records)
+            if (record.getIdAnimal().compare(v.idAnimal, Qt::CaseInsensitive) == 0 && !record.getEmail().isEmpty()) {
+                v.email = record.getEmail();
+                break;
+            }
     }
     return latest.values();
 }
@@ -192,25 +201,25 @@ bool VaccinationManager::ajouter(Vaccination &v)
     }
 
     const QString entry=QString("%1|%2|%3|").arg(RappelsDb::nettoyer(v.nomVaccin),
-        v.dateVaccin.toString(Qt::ISODate),v.dateRappel.toString(Qt::ISODate));
+        v.dateVaccin.toString(Qt::ISODate),v.dateRappel.toString(Qt::ISODate)) + "|" + RappelsDb::nettoyer(v.email);
     return RappelsDb::ajouterEntree(v.idAnimal,"RAPPELS_VACCINS",entry,v.telephone,&v.idVaccin);
 }
 
-bool VaccinationManager::enregistrerTelephone(const QString &idVaccin, const QString &tel)
+bool VaccinationManager::enregistrerEmail(const QString &idVaccin, const QString &tel)
 {
     if (!OracleConnection::isOracle() || !idVaccin.contains(':')) {
  return ModuleSupplements::update("vaccination",[&](QJsonArray &rows) {
-  for(int i=0;i<rows.size();++i) {auto o=rows[i].toObject();if(o["idVaccin"].toString()==idVaccin){o["telephone"]=tel;rows[i]=o;return true;}}return false;
+  for(int i=0;i<rows.size();++i) {auto o=rows[i].toObject();if(o["idVaccin"].toString()==idVaccin){o["email"]=tel;rows[i]=o;return true;}}return false;
  });
 
     }
 
     if (!dbOuverte()) {
         for (Vaccination &v : demoStore())
-            if (v.idVaccin == idVaccin) { v.telephone = tel; return true; }
+            if (v.idVaccin == idVaccin) { v.email = tel; return true; }
         return false;
     }
-    return RappelsDb::assurerTables() && RappelsDb::ecrireTelephone(idVaccin.section(':', 0, 0).toLongLong(), tel);
+    return RappelsDb::modifierChampVaccin(idVaccin, 4, tel);
 }
 
 bool VaccinationManager::marquerSmsEnvoye(const QString &idVaccin, const QDate &date)
@@ -243,4 +252,21 @@ bool VaccinationManager::marquerSmsEnvoye(const QString &idVaccin, const QDate &
         return RappelsDb::ecrireColonne(dossier, "RAPPELS_VACCINS", en);
     }
     return false;
+}
+
+bool VaccinationManager::enregistrerTelephone(const QString &idVaccin, const QString &tel)
+{
+    if (!OracleConnection::isOracle() || !idVaccin.contains(':')) {
+ return ModuleSupplements::update("vaccination",[&](QJsonArray &rows) {
+  for(int i=0;i<rows.size();++i) {auto o=rows[i].toObject();if(o["idVaccin"].toString()==idVaccin){o["telephone"]=tel;rows[i]=o;return true;}}return false;
+ });
+
+    }
+
+    if (!dbOuverte()) {
+        for (Vaccination &v : demoStore())
+            if (v.idVaccin == idVaccin) { v.telephone = tel; return true; }
+        return false;
+    }
+    return RappelsDb::assurerTables() && RappelsDb::ecrireTelephone(idVaccin.section(':', 0, 0).toLongLong(), tel);
 }

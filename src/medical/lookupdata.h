@@ -35,6 +35,7 @@ public:
     // Téléphone d'un propriétaire (pour les SMS de rappel vaccinal). "" si inconnu.
     // L'argument est l'identifiant OU le nom complet, comme enregistré dans MEDICAL.PROPRIETAIRE.
     static QString telephoneProprietaire(const QString &proprietaire);
+    static QString emailProprietaire(const QString &proprietaire);
 
     // Espèce -> liste des races proposées
     static QMap<QString, QStringList> racesParEspece();

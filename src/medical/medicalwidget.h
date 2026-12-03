@@ -20,7 +20,7 @@ class QScrollArea;
 class QProgressBar;
 class QStackedWidget;
 class RecordCard;
-class SmsService;
+class EmailService;
 class MedicalRecordDialog;
 class QTimer;
 
@@ -55,6 +55,8 @@ private slots:
     void onExportPdfClicked();       // fiche PDF de l'animal sélectionné
     void onRdvClicked();             // fenêtre des rendez-vous
     void checkAppointments();
+    void onColdChainClicked();       // chaîne du froid des vaccins (Arduino)
+    void updateFrigoButton();
     void onWatchClicked();           // veille sanitaire        // SMS automatiques (rappel la veille / rendez-vous manqué)
     void onCardClicked(const QString &recordId);
     void onRemindersClicked();     // DM-I1 : rappels vaccinaux
@@ -127,9 +129,10 @@ private:
     // Boutons Veille et Rappels
     QPushButton *m_btnReminders = nullptr;
     QPushButton *m_btnWatch = nullptr;
+    QPushButton *m_btnFrigo = nullptr;
     int m_rdvPending = 0;            // SMS de rendez-vous en attente (compté dans le badge Rappels)
     QTimer *m_rdvTimer = nullptr;
-    SmsService *m_sms = nullptr;
+    EmailService *m_sms = nullptr;
 
     // Cards grid
     QScrollArea *m_detailScroll = nullptr;

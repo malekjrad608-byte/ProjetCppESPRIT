@@ -35,3 +35,9 @@ QMap<QString, QStringList> LookupData::racesParEspece()
     m["Oiseau"] = { "Perroquet", "Canari", "Perruche", "Cockatiel", "Inséparable", "Autre" };
     return m;
 }
+
+QString LookupData::emailProprietaire(const QString &owner) {
+    for (const auto &record : MedicalRecord::afficher())
+        if (record.getProprietaire() == owner && !record.getEmail().isEmpty()) return record.getEmail();
+    return {};
+}

@@ -21,6 +21,10 @@ bool fail(QString *error, const QString &message) {
 QString number(qint64 id) {
   return QString("MED-%1").arg(id, 6, 10, QChar('0'));
 }
+bool oracleHasOwnerEmail() {
+  QSqlQuery query(OracleConnection::database());
+  return query.exec("SELECT 1 FROM USER_TAB_COLUMNS WHERE TABLE_NAME='MEDICAL' AND COLUMN_NAME='EMAIL'") && query.next();
+}
 QString clean(const QString &text) {
   return text.isNull() ? QStringLiteral("") : text.trimmed();
 }
@@ -46,6 +50,9 @@ bool MedicalRecord::ajouter(QString *error) {
 
 QVector<MedicalRecord> MedicalRecord::afficher(QString *error) {
   QVector<MedicalRecord> result;
+  const bool oracle = OracleConnection::isOracle();
+  const bool sharedEmail = oracle && oracleHasOwnerEmail();
+  const auto supplements = oracle ? ModuleSupplements::read("medical") : QJsonArray();
   QSqlQuery q(OracleConnection::database());
   if (!(q.prepare(
             OracleConnection::isOracle()
@@ -53,13 +60,14 @@ QVector<MedicalRecord> MedicalRecord::afficher(QString *error) {
                   "id,animal_id,name,species,breed,age,sex,proprietaire,consultation_"
                   "date,reason,diagnosis,treatment,vaccinations,allergies,"
                   "weight,observations,vaccination_status,0,0,id_employe, "
-                  "(SELECT telephone FROM medical WHERE id_doss=medical_records.id) FROM "
+                  "(SELECT telephone FROM medical WHERE id_doss=medical_records.id), " +
+            (sharedEmail ? QString("(SELECT email FROM medical WHERE id_doss=medical_records.id)") : QString("NULL")) + " FROM "
                   "medical_records ORDER BY consultation_date DESC,id DESC"
                 : "SELECT "
                   "id,animal_id,name,species,breed,age,sex,owner,consultation_"
                   "date,reason,diagnosis,treatment,vaccinations,allergies,"
                   "weight,observations,vaccination_status,id_local,id_service,"
-                  "0,'' FROM medical_records ORDER BY consultation_date DESC,id "
+                  "0,telephone,email FROM medical_records ORDER BY consultation_date DESC,id "
                   "DESC") &&
         q.exec())) {
     fail(error, q.lastError().text());
@@ -90,9 +98,11 @@ QVector<MedicalRecord> MedicalRecord::afficher(QString *error) {
     r.medical.serviceId = q.value(18).toInt();
     r.medical.employeeId = q.value(19).toInt();
     r.setTelephone(q.value(20).toString());
-    if(OracleConnection::isOracle())for(const auto &v:ModuleSupplements::read("medical")) {
+    r.setEmail(q.value(21).toString());
+    for(const auto &v:supplements) {
       const auto o=v.toObject();
       if(o["id"].toString()==QString::number(r.storageId) && o["animal"].toString()==r.animal.animalId) {
+        if (!sharedEmail) r.setEmail(o["email"].toString());
         r.medical.treatment=o["treatment"].toString();r.medical.vaccinations=o["vaccinations"].toString();
         r.medical.allergies=o["allergies"].toString();
         // Older dossiers stored their weight locally before MEDICAL.POIDS existed.
@@ -183,6 +193,9 @@ bool MedicalRecord::initialize(QSqlDatabase db, QString *error) {
     ))") &&
         q.exec()))
     return fail(error, q.lastError().text());
+  for (const auto &column : {QString("email"), QString("telephone")})
+    if (!db.record("medical_records").contains(column) && !q.exec("ALTER TABLE medical_records ADD COLUMN " + column + " TEXT"))
+      return fail(error, q.lastError().text());
   if (!db.record("medical_records").contains("id_local") &&
       !(q.prepare("ALTER TABLE medical_records ADD COLUMN id_local INTEGER") &&
         q.exec()))
@@ -225,12 +238,18 @@ bool MedicalRecord::enregistrer(MedicalRecord &r, QString *error) {
   if (oracle && r.medical.employeeId <= 0)
     return fail(error, "Choisissez l’employé responsable du dossier.");
   QSqlQuery q(OracleConnection::database());
-  if (oracle)
-    q.prepare(r.storageId>0
-      ? "UPDATE medical SET raf_animal=?,nom_animal=?,espece=?,race=?,age=?,poids=?,"
-        "proprietaire=?,date_consultation=?,motif=?,diagnostic=?,id_emp=?,telephone=? WHERE id_doss=?"
-      : "INSERT INTO medical(raf_animal,nom_animal,espece,race,age,poids,proprietaire,"
-        "date_consultation,motif,diagnostic,id_emp,telephone) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+  const bool sharedEmail = oracle && oracleHasOwnerEmail();
+  if (oracle) {
+    const QString fields = "raf_animal,nom_animal,espece,race,age,poids,proprietaire,"
+                           "date_consultation,motif,diagnostic,id_emp,telephone";
+    auto columns = fields.split(',');
+    if (sharedEmail) columns.append("email");
+    if (r.storageId > 0)
+      q.prepare("UPDATE medical SET " + columns.join("=?,") + "=? WHERE id_doss=?");
+    else
+      q.prepare("INSERT INTO medical(" + columns.join(',') + ") VALUES(" +
+                QStringList(columns.size(), QString("?")).join(',') + ")");
+  }
   else
     q.prepare(
         r.storageId > 0
@@ -238,12 +257,12 @@ bool MedicalRecord::enregistrer(MedicalRecord &r, QString *error) {
               "animal_id=?,name=?,species=?,breed=?,age=?,sex=?,owner=?,"
               "consultation_date=?,reason=?,diagnosis=?,treatment=?,"
               "vaccinations=?,allergies=?,weight=?,observations=?,vaccination_"
-              "status=?,id_local=?,id_service=? WHERE id=?"
+              "status=?,id_local=?,id_service=?,email=?,telephone=? WHERE id=?"
             : "INSERT INTO "
               "medical_records(animal_id,name,species,breed,age,sex,owner,"
               "consultation_date,reason,diagnosis,treatment,vaccinations,"
               "allergies,weight,observations,vaccination_status,id_local,id_"
-              "service) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+              "service,email,telephone) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
   for (const auto &s :
        {r.animal.animalId, r.animal.name, r.animal.species, r.animal.breed})
     q.addBindValue(clean(s));
@@ -265,10 +284,13 @@ bool MedicalRecord::enregistrer(MedicalRecord &r, QString *error) {
   if (oracle) {
     q.addBindValue(r.medical.employeeId);
     q.addBindValue(clean(r.getTelephone()));
+    if (sharedEmail) q.addBindValue(clean(r.getEmail()));
   }
   else {
     q.addBindValue(nullableId(r.medical.localId));
     q.addBindValue(nullableId(r.medical.serviceId));
+    q.addBindValue(clean(r.getEmail()));
+    q.addBindValue(clean(r.getTelephone()));
   }
   if (r.storageId > 0)
     q.addBindValue(QString::number(r.storageId));
@@ -406,7 +428,7 @@ bool MedicalRecord::saveSupplement(QString *error, bool weightSavedInOracle) con
  if(!OracleConnection::isOracle()) { auto copy=*this; return copy.modifier(error); }
  if(storageId<=0){if(error)*error="Enregistrez d'abord le dossier.";return false;}
  QJsonObject o{{"id",QString::number(storageId)},{"animal",animal.animalId},
- {"treatment",medical.treatment},{"vaccinations",medical.vaccinations},{"allergies",medical.allergies},
+ {"email",getEmail()},{"treatment",medical.treatment},{"vaccinations",medical.vaccinations},{"allergies",medical.allergies},
  {"observations",medical.observations},{"status",medical.vaccinationStatus}};
  return ModuleSupplements::update("medical",[&](QJsonArray &rows){
   for (int i=0; i<rows.size(); ++i) {

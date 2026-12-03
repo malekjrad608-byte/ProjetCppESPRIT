@@ -1,9 +1,12 @@
 #include "../ui/formvalidation.h"
 #include "../forms/ui_integrated_pages.h"
 #include "../database/oracleconnection.h"
-#include "../ui/localchoice.h"
+#include "stocklocationchoice.h"
+#include <QSignalBlocker>
 
-#include "../widgets/animatedbutton.h"
+#include <QApplication>
+#include <QSystemTrayIcon>
+#include <QTimer>
 #include <limits>
 #include "../ui/design.h"
 #include "../ui/invoice.h"
@@ -12,7 +15,6 @@
 #include "stockwidget.h"
 #include "inventoryfeatures.h"
 #include "stock.h"
-#include "stockjournal.h"
 
 #include <QAbstractItemView>
 #include <QColor>
@@ -74,13 +76,6 @@ QString searchable(QString text) {
     return result;
 }
 
-QPushButton *makeButton(const QString &text, const QString &background,
-                        const QString &foreground, const QString &border = QStringLiteral("none")) {
-    Q_UNUSED(foreground); Q_UNUSED(border);
-    auto *button = Design::button(text, {}, background == kPrimary ? "primary" : background == "#FCEDEC" ? "danger" : nullptr);
-    return button;
-}
-
 QDialogButtonBox *actionBox(QDialogButtonBox::StandardButtons actions) {
     auto *box=new QDialogButtonBox(actions);
     for(auto *button:box->buttons()) {
@@ -95,7 +90,7 @@ namespace FV = FormValidation;
 class ProductEditDialog : public QDialog {
 public:
     ProductEditDialog(const StockRecord &source, const QString &title, const QVector<StockRecord> &items,
-                      int editingIndex, QWidget *parent)
+                      const QVector<StockLocation> &locations, int editingIndex, QWidget *parent)
         : QDialog(parent), record(source) {
         setWindowTitle(title); setObjectName("stockProductDialog");
         setModal(true);
@@ -108,6 +103,7 @@ public:
         form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 
         categoryBox = new QComboBox;
+        categoryBox->setEditable(OracleConnection::isOracle());
         categoryBox->addItems({"Chiens", "Chats", "Oiseaux", "Poissons", "Rongeurs", "Matériel Clinique"});
         if(!source.category.isEmpty() && categoryBox->findText(source.category)<0)categoryBox->addItem(source.category);
         categoryBox->setCurrentText(source.category);
@@ -157,17 +153,20 @@ public:
         });
         connect(categoryBox, &QComboBox::currentIndexChanged, referenceCheck, [referenceCheck] { referenceCheck->revalidate(); });
         form->addRow("Référence article (unique)", referenceCheck);
-        form->addRow("Nom article", FV::text(nameEdit, 250, false));
-        form->addRow("Lot", FV::text(lotEdit, 120, !oracle));
+        form->addRow("Nom article", FV::text(nameEdit, 250, oracle));
+        form->addRow("Lot", FV::text(lotEdit, 120, !oracle || editingIndex < 0 || !source.lot.isEmpty()));
         form->addRow("Quantité disponible", FV::spin(quantitySpin, "Quantité attendue entre 0 et 999 999."));
-        if (oracle) form->addRow("Type article", FV::choice(categoryBox));
+        if (oracle) form->addRow("Type article", FV::bind(categoryBox, [box=categoryBox] {
+            int size = box->currentText().trimmed().size();
+            return size > 0 && size <= 100 ? FV::Field::valid() : FV::Field::invalid("Saisissez un type de 1 à 100 caractères.");
+        }));
         else form->addRow("Unité", FV::choice(unitBox));
         if (oracle) unitBox->hide();
         form->addRow("Seuil minimum", FV::spin(thresholdSpin, "Seuil attendu entre 1 et 999 999."));
         form->addRow("Date d'échéance", FV::spin(expiryEdit, "Complétez la date d’échéance."));
         localBox = new QComboBox;
         localBox->setObjectName("stockLocal");
-        LocalChoice::populate(localBox, source.localId);
+        populateStockLocations(localBox, locations, source.localId);
         if (oracle) form->addRow("Local", FV::choice(localBox, true));
         else form->addRow("Local", localBox);
         layout->addLayout(form);
@@ -187,7 +186,7 @@ public:
 
     StockRecord result() const {
         StockRecord updated = record;
-        updated.category = categoryBox->currentText();
+        updated.category = categoryBox->currentText().trimmed();
         updated.article = (OracleConnection::isOracle()?QString():prefixForCategory(updated.category)) + articleEdit->text().trimmed();
         updated.nomArticle = nameEdit->text().trimmed();
         if(updated.nomArticle.isEmpty()) updated.nomArticle=articleEdit->text().trimmed();
@@ -234,29 +233,61 @@ QFrame *makeStatisticCard(const QString &title, const QString &value, const QStr
 
 StockWidget::StockWidget(QWidget *parent) : QWidget(parent), tableModel(new QStandardItemModel(this)) {
     setObjectName("StockView");
-    loadDemoData();
+    if (!OracleConnection::isOracle()) loadDemoData();
     setupUi();
+    alertTimer = new QTimer(this);
+    alertTimer->setInterval(60000);
+    connect(alertTimer, &QTimer::timeout, this, [this] {
+        // A modal editor owns a snapshot of the inventory until it closes.
+        if (OracleConnection::isOracle() && !QApplication::activeModalWidget()) loadOracle(true);
+        else updateAlertNavigation();
+    });
+    connect(this, &StockWidget::systemAlertRequested, this, [this](const QString &message) {
+        if (!QSystemTrayIcon::isSystemTrayAvailable() || !QSystemTrayIcon::supportsMessages()) return;
+        if (!trayIcon) {
+            trayIcon = new QSystemTrayIcon(QApplication::windowIcon(), this);
+            trayIcon->setToolTip("ANIWORLD — Stock");
+        }
+        trayIcon->show();
+        trayIcon->showMessage("ANIWORLD — Alerte de stock", message, QSystemTrayIcon::Warning);
+    });
     if(OracleConnection::isOracle()) loadOracle();
     refreshTable();
 }
 
-bool StockWidget::loadOracle() {
+bool StockWidget::loadOracle(bool quiet) {
     QString error;
     QVector<StockRecord> loaded;
-    if(!Stock::afficher(&loaded,&m_revision,&error)) {
-        m_storageReady=false;QMessageBox::critical(this,"Stock Oracle",error);return false;
+    QVector<StockLocation> rooms;
+    qint64 revision = 0;
+    if (Stock::afficher(&loaded, &revision, &error)) {
+        if (quiet && m_storageReady && revision == m_revision) {
+            updateAlertNavigation();
+            return true;
+        }
+        if (Stock::locations(&rooms, &error)) {
+            m_revision = revision;
+            m_storageReady = true;
+            items = loaded;
+            setLocations(rooms);
+            persistedItems = items;
+            return true;
+        }
     }
-    m_storageReady=true;items=loaded;persistedItems=items;return true;
+    if (!quiet) {
+        m_storageReady = false;
+        QMessageBox::critical(this, "Stock Oracle", error);
+    }
+    return false;
 }
 bool StockWidget::persistStock() {
-    if(!OracleConnection::isOracle()) return true;
+    if(!OracleConnection::isOracle()) { setLocations(locations); return true; }
     QString error;
     if(!m_storageReady || !Stock::enregistrer(items,&m_revision,&error)) {
         items=persistedItems;refreshTable();
         QMessageBox::critical(this,"Stock non enregistré",error.isEmpty()?"Connexion indisponible. Actualisez le stock.":error);return false;
     }
-    if(!Stock::afficher(&items,&m_revision,&error)) {m_storageReady=false;return false;}
-    persistedItems=items;return true;
+    return loadOracle();
 }
 
 void StockWidget::loadDemoData() {
@@ -304,15 +335,18 @@ void StockWidget::setupUi() {
     Ui::StockPage ui;ui.setupUi(this);contentWidget=this;
     alertsNavButton=ui.Stock_alertsNavButton;
     categoryFilter=ui.Stock_categoryFilter;
-    footerLabel=ui.Stock_footerLabel;
+    localFilter=ui.Stock_localFilter;
+    localFilter->setObjectName("stockLocalFilter");
     searchLineEdit=ui.Stock_searchLineEdit;
+    searchLineEdit->setPlaceholderText("Rechercher référence, nom, lot, local ou service…");
+    footerLabel=ui.Stock_footerLabel;
     sortFilter=ui.Stock_sortFilter;
     stateFilter=ui.Stock_stateFilter;
     stockTable=ui.Stock_stockTable;
     for(int i=0;i<sortFilter->count();++i)sortFilter->setItemData(i,i);
     tableModel->setHorizontalHeaderLabels(OracleConnection::isOracle()
-      ?QStringList{"ID ARTICLE","RÉF. ARTICLE","NOM ARTICLE","LOT","QUANTITÉ DISP.","TYPE ARTICLE","SEUIL MIN.","DATE ÉCHÉANCE","ID LOCAL"}
-      :QStringList{"ARTICLE","LOT","DISPONIBLE","SEUIL","ÉCHÉANCE","ÉTAT"});
+      ?QStringList{"ID ARTICLE","RÉF. ARTICLE","NOM ARTICLE","LOT","QUANTITÉ DISP.","TYPE ARTICLE","SEUIL MIN.","DATE ÉCHÉANCE","LOCAL / SERVICE","ÉTAT"}
+      :QStringList{"ARTICLE","LOT","DISPONIBLE","SEUIL","ÉCHÉANCE","ÉTAT","LOCAL / SERVICE"});
     stockTable->setModel(tableModel);
     stockTable->setAlternatingRowColors(true);
     stockTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -321,6 +355,7 @@ void StockWidget::setupUi() {
     stockTable->setShowGrid(true);
     stockTable->verticalHeader()->setVisible(false);
     stockTable->verticalHeader()->setDefaultSectionSize(38);
+    stockTable->horizontalHeader()->setVisible(true);
     stockTable->horizontalHeader()->setMinimumHeight(39);
     stockTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     stockTable->horizontalHeader()->setStretchLastSection(true);
@@ -336,16 +371,16 @@ void StockWidget::setupUi() {
     connect(ui.stockStatisticsButton,&QPushButton::clicked,this,&StockWidget::showStatistics);
     connect(ui.stockEditButton,&QPushButton::clicked,this,&StockWidget::editSelectedItem);
     connect(ui.stockDeleteButton,&QPushButton::clicked,this,&StockWidget::deleteSelectedItem);
-    connect(ui.stockExpiryButton,&QPushButton::clicked,this,&StockWidget::manageExpiryItems);
     connect(ui.stockPurchasesButton,&QPushButton::clicked,this,&StockWidget::openPurchasesModule);
     connect(alertsNavButton,&QPushButton::clicked,this,&StockWidget::openAlertsModule);
     connect(ui.stockReplenishmentButton,&QPushButton::clicked,this,&StockWidget::openReplenishmentModule);
     connect(searchLineEdit,&QLineEdit::textChanged,this,&StockWidget::refreshTable);
-    for(auto *combo:{categoryFilter,sortFilter,stateFilter})connect(combo,&QComboBox::currentIndexChanged,this,&StockWidget::refreshTable);
+    for(auto *combo:{categoryFilter,localFilter,sortFilter,stateFilter})connect(combo,&QComboBox::currentIndexChanged,this,&StockWidget::refreshTable);
 }
 
 void StockWidget::openPurchasesModule() {
-    if (InventoryFeatures::showPurchases(this, items)) {
+    if (OracleConnection::isOracle() && !loadOracle()) return;
+    if (InventoryFeatures::showPurchases(this, items, locations)) {
         refresh();
         refreshTable();
     }
@@ -404,10 +439,11 @@ void StockWidget::refreshTable() {
 
     for (int i = 0; i < items.size(); ++i) {
         const StockRecord &item = items.at(i);
+        if (localFilter->currentData().toInt() > 0 && item.localId != localFilter->currentData().toInt()) continue;
         const QString itemState = statusFor(item);
         if (category != "Toutes les catégories" && item.category != category) continue;
         if (state != "Tous les états" && itemState != state) continue;
-        const QString haystack = item.article + " " + item.nomArticle + " " + item.lot + " " + itemState + " " + item.expiry.toString("dd/MM/yyyy");
+        const QString haystack = item.article + " " + item.nomArticle + " " + item.lot + " " + item.locationLabel() + " " + itemState + " " + item.expiry.toString("dd/MM/yyyy");
         if (!query.isEmpty() && !searchable(haystack).contains(searchable(query))) continue;
         visible.append(i);
     }
@@ -434,14 +470,14 @@ void StockWidget::refreshTable() {
         QStringList values = {designation, record.lot,
                               QString::number(record.quantity) + " " + record.unit,
                               QString::number(record.threshold),
-                              record.expiry.toString("dd/MM/yyyy"), stateText};
+                              record.expiry.toString("dd/MM/yyyy"), stateText,record.locationLabel()};
         if(OracleConnection::isOracle())values={QString::number(record.idArticle),record.article,record.nomArticle,record.lot,
-            QString::number(record.quantity),record.category,QString::number(record.threshold),record.expiry.toString("dd/MM/yyyy"),QString::number(record.localId)};
+            QString::number(record.quantity),record.category,QString::number(record.threshold),record.expiry.toString("dd/MM/yyyy"),record.locationLabel(),stateText};
         for (int column = 0; column < values.size(); ++column) {
             QStandardItem *cell = new QStandardItem(values.at(column));
             cell->setEditable(false); cell->setToolTip(values.at(column));
             if (column == 0) cell->setData(sourceRow, Qt::UserRole);
-            if (column == 5 && !OracleConnection::isOracle()) {
+            if (column == (OracleConnection::isOracle() ? 9 : 5)) {
                 if (stateText == "Périmé") cell->setForeground(QColor("#B94A48"));
                 else if (stateText == "Sous le seuil") cell->setForeground(QColor("#D47B25"));
                 else if (stateText == "Échéance proche") cell->setForeground(QColor("#C87920"));
@@ -459,7 +495,7 @@ void StockWidget::refreshTable() {
 
 void StockWidget::updateFooter() {
     if (!footerLabel || !tableModel) return;
-    footerLabel->setText(QString("%1 / %2 articles").arg(tableModel->rowCount()).arg(items.size()));
+    footerLabel->setText(QString("%1 / %2 articles · %3 locaux connectés").arg(tableModel->rowCount()).arg(items.size()).arg(locations.size()));
 }
 
 QVector<int> StockWidget::selectedSourceRows() const {
@@ -474,98 +510,24 @@ QVector<int> StockWidget::selectedSourceRows() const {
 }
 
 void StockWidget::openMovementDialog() {
-    QDialog dialog(this);
-    dialog.setWindowTitle("Enregistrer un mouvement de stock"); dialog.setObjectName("stockMovementDialog");
-    dialog.setMinimumWidth(500);
-
-    QVBoxLayout *layout = new QVBoxLayout(&dialog);
-    QFormLayout *form = new QFormLayout;
-
-    QComboBox *itemBox = new QComboBox;
-    for (int i = 0; i < items.size(); ++i) {
-        itemBox->addItem(items.at(i).article + " — " + items.at(i).lot, i);
+    if (OracleConnection::isOracle() && locations.isEmpty()) {
+        QMessageBox::information(this, "Local requis", "Créez d’abord un local dans la gestion des locaux.");
+        return;
     }
+    StockRecord emptyRecord;
+    emptyRecord.localId = localFilter->currentData().toInt();
+    if (emptyRecord.localId <= 0 && !locations.isEmpty()) emptyRecord.localId = locations.first().id;
+    if (OracleConnection::isOracle()) emptyRecord.article = Stock::nextReference(items);
+    emptyRecord.category = "Matériel Clinique";
+    emptyRecord.quantity = 0;
+    emptyRecord.unit = "unités";
+    emptyRecord.threshold = 1;
+    emptyRecord.expiry = QDate::currentDate().addYears(1);
+    ProductEditDialog addDialog(emptyRecord, "Ajouter un nouvel article", items, locations, -1, this);
+    if (addDialog.exec() != QDialog::Accepted) return;
 
-    // Allow the user to create a product directly from this movement window.
-    QWidget *articleSelector = new QWidget(&dialog);
-    QHBoxLayout *articleSelectorLayout = new QHBoxLayout(articleSelector);
-    articleSelectorLayout->setContentsMargins(0, 0, 0, 0);
-    QPushButton *addArticleButton = new AnimatedButton("＋ Ajouter un nouvel article", articleSelector);
-    addArticleButton->setCursor(Qt::PointingHandCursor);
-    articleSelectorLayout->addWidget(FV::choice(itemBox), 1);
-    articleSelectorLayout->addWidget(addArticleButton);
-
-    QComboBox *movementType = new QComboBox;
-    movementType->addItem("Entrée — ajouter au stock", 0);
-    movementType->addItem("Sortie — retirer du stock", 1);
-    QSpinBox *quantity = new QSpinBox;
-    quantity->setRange(1, 999999);
-    quantity->setValue(1);
-    itemBox->setObjectName("stockMovementArticle");
-    movementType->setObjectName("stockMovementType");
-    quantity->setObjectName("stockMovementQuantity");
-    addArticleButton->setObjectName("stockAddArticleButton");
-    form->addRow("Article / lot", articleSelector);
-    form->addRow("Type de mouvement", FV::choice(movementType));
-    auto *quantityCheck = FV::bind(quantity, [this,itemBox,movementType,quantity] {
-        if (!quantity->hasAcceptableInput()) return FV::Field::invalid("Quantité attendue entre 1 et 999 999.");
-        if (itemBox->currentIndex() < 0) return FV::Field::neutral();
-        const int index = itemBox->currentData().toInt();
-        if (index < 0 || index >= items.size()) return FV::Field::invalid("Actualisez la liste des articles.");
-        const int available = items[index].quantity;
-        if (movementType->currentData().toInt() == 1 && quantity->value() > available)
-            return FV::Field::invalid(QString("Stock disponible : %1.").arg(available));
-        if (movementType->currentData().toInt() == 0 && quantity->value() > 999999 - available)
-            return FV::Field::invalid("Le stock ne peut pas dépasser 999 999 unités.");
-        return FV::Field::valid();
-    });
-    quantityCheck->watch(itemBox, &QComboBox::currentIndexChanged);
-    quantityCheck->watch(movementType, &QComboBox::currentIndexChanged);
-    form->addRow("Quantité", quantityCheck);
-    layout->addLayout(form);
-
-    QDialogButtonBox *buttons = actionBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Save)->setText("Valider le mouvement");
-
-    buttons->button(QDialogButtonBox::Cancel)->setText("Annuler");
-    layout->addWidget(buttons);
-
-    connect(addArticleButton, &QPushButton::clicked, &dialog, [this, &dialog, itemBox]() {
-        StockRecord emptyRecord;
-        emptyRecord.category = "Matériel Clinique";
-        emptyRecord.quantity = 0;
-        emptyRecord.unit = "unités";
-        emptyRecord.threshold = 1;
-        emptyRecord.expiry = QDate::currentDate().addYears(1);
-        ProductEditDialog addDialog(emptyRecord, "Ajouter un nouvel article", items, -1, &dialog);
-        if (addDialog.exec() != QDialog::Accepted) return;
-
-        const StockRecord newRecord = addDialog.result();
-        // Append the new product and select it immediately for this movement.
-        items.append(newRecord);
-        if(!persistStock()) return;
-        itemBox->clear();int selected=0;
-        for(int i=0;i<items.size();++i){itemBox->addItem(items[i].article+" — "+items[i].lot,i);if(items[i].article==newRecord.article)selected=i;}
-        itemBox->setCurrentIndex(selected);
-        refreshTable();
-    });
-
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
-        if (!FV::validate(&dialog)) return;
-        const int sourceRow = itemBox->currentData().toInt();
-        const int amount = quantity->value();
-        const bool isOutput = movementType->currentData().toInt() == 1;
-        const auto changed=items[sourceRow];
-        if (isOutput) items[sourceRow].quantity -= amount;
-        else items[sourceRow].quantity += amount;
-        if(!persistStock()) return;
-        QString journalError;
-        if(!StockJournal::mouvement(changed.idArticle,isOutput?"SORTIE":"ENTREE",amount,changed.article,&journalError))QMessageBox::warning(&dialog,"Journal du stock",journalError);
-        dialog.accept();
-    });
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-
-    if (dialog.exec() == QDialog::Accepted) refreshTable();
+    items.append(addDialog.result());
+    if (persistStock()) refreshTable();
 }
 
 void StockWidget::editSelectedItem() {
@@ -581,7 +543,7 @@ void StockWidget::editSelectedItem() {
     const int index = selected.first();
     if (index < 0 || index >= items.size()) return;
 
-    ProductEditDialog dialog(items.at(index), "Modifier un article", items, index, this);
+    ProductEditDialog dialog(items.at(index), "Modifier un article", items, locations, index, this);
     if (dialog.exec() == QDialog::Accepted) {
         items[index] = dialog.result();
         if(!persistStock()) return;
@@ -622,7 +584,7 @@ void StockWidget::showStatistics() {
 
     QHBoxLayout *cards = new QHBoxLayout;
     cards->setSpacing(12);
-    cards->addWidget(makeStatisticCard("Articles référencés", QString::number(items.size()), "Produits actifs", "#E4F1F3"));
+    cards->addWidget(makeStatisticCard("Articles référencés", QString::number(items.size()), QString("%1 locaux connectés").arg(locations.size()), "#E4F1F3"));
     cards->addWidget(makeStatisticCard("Sous le seuil", QString::number(countBelowThreshold()), "À réapprovisionner", "#FFF3E2"));
     cards->addWidget(makeStatisticCard("Lots à contrôler", QString::number(countExpiryAlerts()), "Échéances proches ou dépassées", "#FBEAEA"));
     root->addLayout(cards);
@@ -635,136 +597,24 @@ void StockWidget::showStatistics() {
     dialog.exec();
 }
 
-void StockWidget::manageExpiryItems() {
-    QDialog dialog(this);
-    dialog.setWindowTitle("Gestion des articles périmés"); dialog.setObjectName("stockExpiryDialog");
-    dialog.resize(850, 490);
-
-    QVBoxLayout *root = new QVBoxLayout(&dialog);
-    QLabel *title = new QLabel("Lots périmés ou à échéance proche");
-    title->setStyleSheet(QStringLiteral("font-size: 19px; font-weight: 800; color: %1; background: transparent;").arg(kPrimaryDark));
-    QLabel *instruction = new QLabel("Sélectionnez un ou plusieurs lots pour les supprimer. Pour un remplacement, sélectionnez un seul lot et saisissez les informations du nouveau lot.");
-    instruction->setWordWrap(true);
-    instruction->setStyleSheet("color: #71878D; background: transparent;");
-    root->addWidget(title);
-    root->addWidget(instruction);
-
-    QTableWidget *table = new QTableWidget;
-    table->setColumnCount(4);
-    table->setHorizontalHeaderLabels({"ARTICLE", "LOT", "ÉCHÉANCE", "ÉTAT"});
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    table->verticalHeader()->setVisible(false);
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->setAlternatingRowColors(true);
-    root->addWidget(table, 1);
-
-    auto refillTable = [&]() {
-        table->clearSpans();
-        table->setRowCount(0);
-        const QDate limit = QDate::currentDate().addDays(30);
-        int count = 0;
-        for (int i = 0; i < items.size(); ++i) {
-            const StockRecord &item = items.at(i);
-            if (!item.expiry.isValid() || item.expiry > limit) continue;
-            const int row = table->rowCount();
-            table->insertRow(row);
-            QStringList values = {item.article, item.lot, item.expiry.toString("dd/MM/yyyy"), statusFor(item)};
-            for (int col = 0; col < values.size(); ++col) {
-                QTableWidgetItem *cell = new QTableWidgetItem(values.at(col));
-                if (col == 0) cell->setData(Qt::UserRole, i);
-                if (col == 3) cell->setForeground(QColor(statusFor(item) == "Périmé" ? "#B94A48" : "#C87920"));
-                table->setItem(row, col, cell);
-            }
-            ++count;
-        }
-        if (count == 0) {
-            table->setRowCount(1);
-            QTableWidgetItem *empty = new QTableWidgetItem("Aucun article périmé ou à échéance proche.");
-            empty->setTextAlignment(Qt::AlignCenter);
-            empty->setFlags(empty->flags() & ~Qt::ItemIsSelectable);
-            table->setItem(0, 0, empty);
-            table->setSpan(0, 0, 1, 4);
-        }
-    };
-    refillTable();
-
-    QHBoxLayout *buttonsRow = new QHBoxLayout;
-    buttonsRow->addStretch(1);
-    QPushButton *deleteButton = makeButton("Retirer du stock disponible", "#FCEDEC", "#B94A48", "1px solid #E8C5C2");
-    QPushButton *replaceButton = makeButton("Remplacer par un nouveau lot", kPrimary, "#FFFFFF");
-    QPushButton *closeButton = makeButton("Fermer", "#FFFFFF", kInk, "1px solid #BDD9DE");
-    buttonsRow->addWidget(deleteButton);
-    buttonsRow->addWidget(replaceButton);
-    buttonsRow->addWidget(closeButton);
-    root->addLayout(buttonsRow);
-
-    connect(deleteButton, &QPushButton::clicked, &dialog, [&]() {
-        QVector<int> sourceRows;
-        const QModelIndexList selectedRows = table->selectionModel()->selectedRows();
-        for (const QModelIndex &modelIndex : selectedRows) {
-            QTableWidgetItem *firstCell = table->item(modelIndex.row(), 0);
-            if (firstCell && firstCell->data(Qt::UserRole).isValid()) {
-                const int sourceRow = firstCell->data(Qt::UserRole).toInt();
-                if (!sourceRows.contains(sourceRow)) sourceRows.append(sourceRow);
-            }
-        }
-        if (sourceRows.isEmpty()) {
-            QMessageBox::information(&dialog, "Aucune sélection", "Sélectionnez un lot dans la liste.");
-            return;
-        }
-        if (QMessageBox::question(&dialog, "Confirmer", "Mettre à zéro le disponible des lots sélectionnés en conservant leur traçabilité ?",
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-        QVector<StockRecord> retired;
-        for (const int index : sourceRows) {
-            if (index >= 0 && index < items.size()){retired<<items[index];items[index].quantity=0;}
-        }
-        if(!persistStock()) {refillTable();return;}
-        QString journalError;
-        for(const auto &r:retired)if(r.quantity>0 && !StockJournal::mouvement(r.idArticle,"PERTE_PEREMPTION",r.quantity,r.article,&journalError))QMessageBox::warning(&dialog,"Journal du stock",journalError);
-        refreshTable();
-        refillTable();
-    });
-
-    connect(replaceButton, &QPushButton::clicked, &dialog, [&]() {
-        const QModelIndexList selectedRows = table->selectionModel()->selectedRows();
-        QVector<int> sourceRows;
-        for (const QModelIndex &modelIndex : selectedRows) {
-            QTableWidgetItem *firstCell = table->item(modelIndex.row(), 0);
-            if (firstCell && firstCell->data(Qt::UserRole).isValid()) {
-                const int sourceRow = firstCell->data(Qt::UserRole).toInt();
-                if (!sourceRows.contains(sourceRow)) sourceRows.append(sourceRow);
-            }
-        }
-        if (sourceRows.size() != 1) {
-            QMessageBox::information(&dialog, "Choisir un lot", "Sélectionnez exactement un lot à remplacer.");
-            return;
-        }
-        const int index = sourceRows.first();
-        if (index < 0 || index >= items.size()) return;
-        StockRecord proposed = items.at(index);
-        proposed.idArticle=0;
-        proposed.article=proposed.article.left(210)+"-"+QDateTime::currentDateTime().toString("yyyyMMddHHmmss");
-        proposed.lot = "NOUVEAU-LOT";
-        proposed.quantity = qMax(1, proposed.threshold);
-        proposed.expiry = QDate::currentDate().addYears(1);
-        ProductEditDialog editDialog(proposed, "Créer le nouveau lot", items, -1, &dialog);
-        if (editDialog.exec() == QDialog::Accepted) {
-            auto replacement=editDialog.result();replacement.idArticle=0;
-            for(const auto &r:items)if(r.article==replacement.article){QMessageBox::warning(&dialog,"Référence unique","Le nouveau lot doit avoir une référence article distincte.");return;}
-            const auto previous=items[index];items[index].quantity=0;items.append(replacement);
-            if(!persistStock()) {refillTable();return;}
-            QString journalError;
-            if(previous.quantity>0 && !StockJournal::mouvement(previous.idArticle,"PERTE_PEREMPTION",previous.quantity,previous.article,&journalError))QMessageBox::warning(&dialog,"Journal du stock",journalError);
-            refreshTable();
-            refillTable();
-            QMessageBox::information(&dialog, "Lot remplacé", "L’ancien lot est conservé avec une quantité nulle. Le nouveau lot possède une référence et un ID distincts.");
-        }
-    });
-    connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::accept);
-
-    dialog.exec();
+void StockWidget::setLocations(const QVector<StockLocation> &rooms) {
+    locations = rooms;
+    const int selected = localFilter->currentData().toInt();
+    const QSignalBlocker guard(localFilter);
+    localFilter->clear();
+    localFilter->addItem("Tous les locaux", 0);
+    QHash<int, StockLocation> byId;
+    for (const auto &room : locations) {
+        localFilter->addItem(room.label(), room.id);
+        byId.insert(room.id, room);
+    }
+    localFilter->setCurrentIndex(qMax(0, localFilter->findData(selected)));
+    for (auto &item : items) {
+        item.location = byId.value(item.localId);
+        if (!item.category.isEmpty() && categoryFilter->findText(item.category) < 0)
+            categoryFilter->addItem(item.category);
+    }
+    refreshTable();
 }
 
 void StockWidget::refresh() { if(OracleConnection::isOracle()) loadOracle(); refreshTable(); }
@@ -793,11 +643,41 @@ void StockWidget::exportInventory() {
     footerLabel->setText("Inventaire affiché exporté en PDF · démo");
 }
 
+void StockWidget::setAlertNotificationsEnabled(bool enabled) {
+    if (enabled == alertTimer->isActive()) return;
+    if (enabled) {
+        alertTimer->start();
+        QTimer::singleShot(0, this, &StockWidget::updateAlertNavigation);
+    } else {
+        alertTimer->stop();
+        notifiedAlerts.clear();
+        if (trayIcon) trayIcon->hide();
+    }
+}
+
 void StockWidget::updateAlertNavigation() {
     if (!alertsNavButton) return;
-    int activeAlertCount = countExpiryAlerts();
-    for (const StockRecord &record : items) {
-        if (record.quantity <= record.threshold) ++activeAlertCount;
+    const auto alerts = InventoryFeatures::activeAlerts(items);
+    const int activeAlertCount = alerts.size();
+    if (alertTimer && alertTimer->isActive() && m_storageReady) {
+        QSet<QStringList> active;
+        QString first;
+        int fresh = 0;
+        for (const auto &alert : alerts) {
+            const auto &item = alert.item;
+            const QStringList key{item.article, item.lot, alert.kind};
+            active.insert(key);
+            if (notifiedAlerts.contains(key)) continue;
+            if (++fresh == 1) {
+                first = QString("%1 — %2\nLot %3 · %4\n%5")
+                    .arg(alert.kind, item.nomArticle.isEmpty() ? item.article : item.nomArticle,
+                         item.lot.isEmpty() ? QStringLiteral("sans référence") : item.lot,
+                         item.locationLabel(), alert.details);
+            }
+        }
+        notifiedAlerts = active;
+        if (fresh > 1) first += QString("\nAutres alertes nouvelles : %1").arg(fresh - 1);
+        if (fresh) emit systemAlertRequested(first);
     }
     alertsNavButton->setText(QString("⚠   Alertes de stock (%1)").arg(activeAlertCount));
     alertsNavButton->setStyleSheet(QString(

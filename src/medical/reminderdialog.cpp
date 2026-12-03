@@ -2,7 +2,8 @@
 #include "reminderdialog.h"
 #include "rappelsdb.h"
 #include <QSqlDatabase>
-#include "smsservice.h"
+#include "emailservice.h"
+#include "coldchain.h"
 #include "appointmentdialog.h"
 #include "lookupdata.h"
 
@@ -34,7 +35,7 @@ const int kSmsPause = 7;   // pas de nouveau SMS automatique si un SMS est parti
 
 bool ReminderDialog::autoSendEnabled()
 {
-    return QSettings("ANIWORLD", "ANIWORLD").value("rappels/envoiAuto", false).toBool();
+    return QSettings("ANIWORLD", "ANIWORLD").value("rappels/envoiAutoEmail", false).toBool();
 }
 
 ReminderDialog::ReminderDialog(const QVector<MedicalRecord> &records, QWidget *parent)
@@ -43,8 +44,8 @@ ReminderDialog::ReminderDialog(const QVector<MedicalRecord> &records, QWidget *p
     setWindowTitle("Rappels vaccinaux");
     resize(1000, 560);
 
-    m_sms = new SmsService(this);
-    connect(m_sms, &SmsService::finished, this,
+    m_sms = new EmailService(this);
+    connect(m_sms, &EmailService::finished, this,
             [this](const QString &ref, bool ok, bool simulated, const QString &info) {
         if (ok && !simulated) {
             VaccinationManager::marquerSmsEnvoye(ref, QDate::currentDate());
@@ -59,12 +60,25 @@ ReminderDialog::ReminderDialog(const QVector<MedicalRecord> &records, QWidget *p
     title->setObjectName("cardTitle");
     root->addWidget(title);
 
+    // Chaîne du froid : si le frigo des vaccins est hors de 2-8 °C, on le dit ici avant tout rappel
+    auto *frigo = new QLabel();
+    frigo->setWordWrap(true);
+    frigo->setStyleSheet("background:#FBEAEA; color:#B42318; font-weight:700; border-radius:8px; padding:8px 12px;");
+    auto majFrigo = [frigo]() {
+        const QString m = ColdChain::instance()->messageAlerte();
+        frigo->setText(m);
+        frigo->setVisible(!m.isEmpty());
+    };
+    majFrigo();
+    connect(ColdChain::instance(), &ColdChain::changed, this, majFrigo);
+    root->addWidget(frigo);
+
     m_summary = new QLabel();
     root->addWidget(m_summary);
 
     m_table = new QTableWidget(0, ColCount);
-    m_table->setHorizontalHeaderLabels({ "", "Animal", "Espèce", "Propriétaire", "Téléphone (SMS)",
-                                         "Vaccin", "Rappel prévu", "Statut", "Dernier SMS" });
+    m_table->setHorizontalHeaderLabels({ "", "Animal", "Espèce", "Propriétaire", "E-mail",
+                                         "Vaccin", "Rappel prévu", "Statut", "Dernier e-mail" });
     m_table->verticalHeader()->setVisible(false);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -86,22 +100,22 @@ ReminderDialog::ReminderDialog(const QVector<MedicalRecord> &records, QWidget *p
     root->addWidget(m_status);
 
     const QString mode = m_sms->isConfigured()
-        ? QString::fromUtf8("Passerelle SMS : active")
-        : QString::fromUtf8("Passerelle SMS non configurée : mode SIMULATION (aucun SMS réel n'est envoyé)");
+        ? QString::fromUtf8("Envoi d'e-mails : actif (%1)").arg(m_sms->providerName())
+        : QString::fromUtf8("E-mail non configuré (ANIWORLD_BREVO_KEY / ANIWORLD_EMAIL_FROM) : mode SIMULATION (aucun e-mail réel n'est envoyé)");
     auto *modeLabel = new QLabel(mode);
     modeLabel->setObjectName("panelMeta");
     root->addWidget(modeLabel);
 
-    m_autoSend = new QCheckBox("Envoyer automatiquement les SMS de rappel à l'ouverture de l'application "
-                               "(vaccins en retard ou à échéance sous 7 jours)");
+    m_autoSend = new QCheckBox("Activer les e-mails automatiques depuis la page médicale "
+                               "(vaccins et rendez-vous)");
     m_autoSend->setChecked(autoSendEnabled());
     connect(m_autoSend, &QCheckBox::toggled, this, [](bool on) {
-        QSettings("ANIWORLD", "ANIWORLD").setValue("rappels/envoiAuto", on);
+        QSettings("ANIWORLD", "ANIWORLD").setValue("rappels/envoiAutoEmail", on);
     });
     root->addWidget(m_autoSend);
 
     auto *buttons = new QHBoxLayout();
-    auto *btnSend = new QPushButton(QString::fromUtf8("📩  Envoyer SMS (cochés)"));
+    auto *btnSend = new QPushButton(QString::fromUtf8("📩  Envoyer l'e-mail (cochés)"));
     auto *btnAll = new QPushButton(QString::fromUtf8("📨  Envoyer à tous"));
     auto *btnRenew = new QPushButton(QString::fromUtf8("✅  Vaccin fait (renouveler)"));
     auto *btnAdd = new QPushButton(QString::fromUtf8("➕  Nouveau vaccin"));
@@ -170,7 +184,7 @@ void ReminderDialog::reload()
         m_table->setItem(row, ColAnimal, ro(v.nomAnimal + "  (" + v.idAnimal + ")"));
         m_table->setItem(row, ColEspece, ro(v.espece));
         m_table->setItem(row, ColProprio, ro(v.proprietaire));
-        auto *tel = new QTableWidgetItem(v.telephone);          // éditable
+        auto *tel = new QTableWidgetItem(v.email);          // éditable
         tel->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable);
         m_table->setItem(row, ColTel, tel);
         m_table->setItem(row, ColVaccin, ro(v.nomVaccin));
@@ -203,9 +217,9 @@ void ReminderDialog::onItemChanged()
     // le téléphone est modifiable : on l'enregistre dès que la cellule change
     for (int r = 0; r < m_rows.size() && r < m_table->rowCount(); ++r) {
         const QString tel = m_table->item(r, ColTel)->text().trimmed();
-        if (tel != m_rows[r].telephone) {
-            m_rows[r].telephone = tel;
-            VaccinationManager::enregistrerTelephone(m_rows[r].idVaccin, tel);
+        if (tel != m_rows[r].email) {
+            m_rows[r].email = tel;
+            VaccinationManager::enregistrerEmail(m_rows[r].idVaccin, tel);
         }
     }
 }
@@ -215,14 +229,14 @@ void ReminderDialog::sendRows(const QList<int> &rows)
     int sent = 0, noPhone = 0;
     for (int r : rows) {
         const Vaccination &v = m_rows[r];
-        if (SmsService::normalizePhone(v.telephone).isEmpty()) { ++noPhone; continue; }
-        m_sms->send(v.telephone, SmsService::composeReminder(v), v.idVaccin);
+        if (EmailService::normalizeEmail(v.email).isEmpty()) { ++noPhone; continue; }
+        m_sms->send(v.email, EmailService::composeReminder(v), v.idVaccin);
         ++sent;
     }
     if (sent == 0 && noPhone > 0)
-        m_status->setText(QString::fromUtf8("❌ Aucun SMS lancé : numéro manquant ou invalide (double-clic sur la colonne Téléphone)."));
+        m_status->setText(QString::fromUtf8("❌ Aucun e-mail lancé : adresse manquante ou invalide (double-clic sur la colonne E-mail)."));
     else if (noPhone > 0)
-        m_status->setText(QString("%1 SMS lancé(s), %2 ignoré(s) (numéro manquant ou invalide).").arg(sent).arg(noPhone));
+        m_status->setText(QString("%1 e-mail(s) lancé(s), %2 ignoré(s) (adresse manquante ou invalide).").arg(sent).arg(noPhone));
 }
 
 void ReminderDialog::onSendSelected()
@@ -249,7 +263,7 @@ void ReminderDialog::onSendAll()
         return;
     }
     if (QMessageBox::question(this, "Confirmation",
-            QString("Envoyer un SMS de rappel pour les %1 vaccins à renouveler ?").arg(aEnvoyer),
+            QString("Envoyer un e-mail de rappel pour les %1 vaccins à renouveler ?").arg(aEnvoyer),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
     QList<int> rows;
@@ -336,7 +350,7 @@ void ReminderDialog::onAddVaccine()
         comboVaccin->clear();
         for (const VaccineType &t : VaccinationManager::catalogue(r.getEspece()))
             comboVaccin->addItem(t.nom);
-        tel->setText(LookupData::telephoneProprietaire(r.getProprietaire()));
+        tel->setText(LookupData::emailProprietaire(r.getProprietaire()));
         updateRappel();
     };
     QObject::connect(comboAnimal, &QComboBox::currentIndexChanged, &dlg, updateAnimal);
@@ -348,7 +362,7 @@ void ReminderDialog::onAddVaccine()
     form->addRow("Vaccin :", comboVaccin);
     form->addRow("Date du vaccin :", dateVaccin);
     form->addRow("Prochain rappel :", dateRappel);
-    form->addRow("Téléphone propriétaire :", tel);
+    form->addRow("E-mail propriétaire :", tel);
     auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     form->addRow(bb);
     QObject::connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
@@ -367,7 +381,7 @@ void ReminderDialog::onAddVaccine()
     v.nomAnimal = r.getNomAnimal();
     v.espece = r.getEspece();
     v.proprietaire = r.getProprietaire();
-    v.telephone = tel->text().trimmed();
+    v.email = tel->text().trimmed();
     v.nomVaccin = comboVaccin->currentText().trimmed();
     v.dateVaccin = dateVaccin->date();
     v.dateRappel = dateRappel->date();
@@ -380,7 +394,7 @@ void ReminderDialog::onAddVaccine()
 }
 
 // ---------------------------------------------------------------- envoi automatique (démarrage)
-int ReminderDialog::envoyerAutomatiquement(const QVector<MedicalRecord> &records, SmsService *sms)
+int ReminderDialog::envoyerAutomatiquement(const QVector<MedicalRecord> &records, EmailService *sms)
 {
     if (!autoSendEnabled() || !sms->isConfigured())
         return 0;       // en simulation on n'envoie rien automatiquement
@@ -389,9 +403,9 @@ int ReminderDialog::envoyerAutomatiquement(const QVector<MedicalRecord> &records
     for (const Vaccination &v : VaccinationManager::aRappeler(records, 7)) {
         if (v.dateSms.isValid() && v.dateSms.daysTo(today) < kSmsPause)
             continue;
-        if (SmsService::normalizePhone(v.telephone).isEmpty())
+        if (EmailService::normalizeEmail(v.email).isEmpty())
             continue;
-        sms->send(v.telephone, SmsService::composeReminder(v), v.idVaccin);
+        sms->send(v.email, EmailService::composeReminder(v), v.idVaccin);
         ++n;
     }
     return n;

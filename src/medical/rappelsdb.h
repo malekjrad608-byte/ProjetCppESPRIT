@@ -71,6 +71,28 @@ public:
         if(!db.commit()) return fail(db.lastError().text());
         *id=QString("%1:%2").arg(key).arg(rows.size()-1);return true;
     }
+static bool modifierChampVaccin(const QString &key, int index, const QString &value) {
+    const auto id = key.section(':', 0, 0).toLongLong();
+    const auto pos = key.section(':', 1, 1).toInt();
+    auto db = OracleConnection::database();
+    if (!db.transaction()) return false;
+    QSqlQuery q(db);
+    q.prepare("SELECT RAPPELS_VACCINS FROM MEDICAL WHERE ID_DOSS=? FOR UPDATE WAIT 5");
+    q.addBindValue(id);
+    if (q.exec() && q.next()) {
+        auto entries = entrees(q.value(0).toString());
+        q.finish();
+        if (pos >= 0 && pos < entries.size()) {
+            auto fields = entries[pos].split('|');
+            while (fields.size() <= index) fields.append(QString());
+            fields[index] = nettoyer(value);
+            entries[pos] = fields.join('|');
+            if (ecrireColonne(id, "RAPPELS_VACCINS", entries) && db.commit()) return true;
+        }
+    }
+    db.rollback();
+    return false;
+}
 private:
     static bool update(qlonglong id,const QString &column,const QString &value) {
         QSqlQuery q(OracleConnection::database());

@@ -4,6 +4,7 @@
 #include <QMap>
 #include <QSet>
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -79,10 +80,33 @@ bool classer(const QString &diagnostic, QString &cle, QString &libelle)
 struct Cas
 {
     QDate date;
-    QString idAnimal, nom, espece;
+    QString idAnimal, nom, espece, traitement;
 };
 
 QString nomAnimal(const Cas &c) { return QString("%1 (%2)").arg(c.nom, c.idAnimal); }
+
+// Traitements réellement saisis dans les dossiers concernés, regroupés : "Traitement — Rex (ANI-001), Luna (ANI-002)".
+// Rien n'est inventé : si aucun dossier n'a de traitement, la liste reste vide.
+QStringList traitementsDesCas(const QList<Cas> &cas)
+{
+    QStringList ordre;
+    QMap<QString, QStringList> animauxParTraitement;
+    for (const Cas &c : cas) {
+        const QString t = c.traitement.simplified();
+        if (t.isEmpty())
+            continue;
+        if (!animauxParTraitement.contains(t))
+            ordre << t;
+        QStringList &noms = animauxParTraitement[t];
+        const QString n = nomAnimal(c);
+        if (!noms.contains(n))
+            noms << n;
+    }
+    QStringList out;
+    for (const QString &t : std::as_const(ordre))
+        out << QString("%1 — %2").arg(t, animauxParTraitement.value(t).join(", "));
+    return out;
+}
 
 QString conseilRecidive()
 {
@@ -114,7 +138,7 @@ QList<HealthAlert> HealthWatch::analyser(const QVector<MedicalRecord> &records, 
         // la référence est normalisée (espaces, majuscules) pour qu'"ani-001" et "ANI-001" soient le même animal
         parMaladie[cle].append({ r.getDateConsultation(),
                                  (r.getIdAnimal().trimmed().isEmpty() ? r.getIdDossier() : r.getIdAnimal()).trimmed().toUpper(),
-                                 r.getNomAnimal(), r.getEspece() });
+                                 r.getNomAnimal(), r.getEspece(), r.getTraitement() });
     }
 
     QList<HealthAlert> alertes;
@@ -156,6 +180,7 @@ QList<HealthAlert> HealthWatch::analyser(const QVector<MedicalRecord> &records, 
                             .arg(liste.last().nom, libelle).arg(dates.size())
                             .arg(int(dates.first().daysTo(derniere)) + 1);
             al.conseil = conseilRecidive();
+            al.traitements = traitementsDesCas(liste);
             alertes.append(al);
         }
 
@@ -203,6 +228,7 @@ QList<HealthAlert> HealthWatch::analyser(const QVector<MedicalRecord> &records, 
             al.resume = QString("Foyer possible : %1 — %2 animaux en %3 jour(s)")
                             .arg(libelle).arg(al.animaux.size()).arg(span);
             al.conseil = conseilFoyer();
+            al.traitements = traitementsDesCas(meilleure);
             alertes.append(al);
         }
     }

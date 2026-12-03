@@ -194,10 +194,7 @@ void RoomCard::paintEvent(QPaintEvent *)
     // occupation (haut a droite)
     {
         const QFont f = Theme::font(8.5);
-        const QString t = OracleConnection::isOracle()?QString("Capacité : %1").arg(m_local.capacity):QStringLiteral("%1/%2 animal%3")
-                              .arg(m_local.occupancy)
-                              .arg(m_local.capacity)
-                              .arg(QString(m_local.capacity > 1 ? "aux" : ""));
+        const QString t = QStringLiteral("%1 / %2 places").arg(m_local.occupancy).arg(m_local.capacity);
         const qreal w = Theme::pillWidth(t, f, false);
         Theme::drawPill(p, QRectF(cr.right() - 14 - w, cr.top() + 20, w, 22), t,
                         Theme::TealXL, Theme::TealDark, f, false);

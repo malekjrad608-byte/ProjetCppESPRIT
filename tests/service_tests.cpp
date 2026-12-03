@@ -1,3 +1,6 @@
+#include <QMenu>
+#include <QDesktopServices>
+#include <QPlainTextEdit>
 #include <QCompleter>
 #include "src/models/modulesupplements.h"
 #include "src/employees/Planning.h"
@@ -6,6 +9,10 @@
 #include "src/widgets/servicecurve.h"
 #include "src/widgets/servicetimetable.h"
 #include "src/medical/appointment.h"
+#include "src/medical/emailservice.h"
+#include "src/medical/coldchaindialog.h"
+#include "src/medical/coldchain.h"
+#include "src/medical/statscurvewidget.h"
 #include "src/medical/vaccination.h"
 #include <QJsonArray>
 #include <QJsonObject>
@@ -108,6 +115,11 @@ bool openMedicalService(MainWindow &window) {
     return visibleServiceForm()!=nullptr;
 }
 }
+class StockPdfViewerStub : public QObject {
+    Q_OBJECT
+public slots:
+    void preview(const QUrl &) {}
+};
 class ServiceTests : public QObject {
     Q_OBJECT
 private slots:
@@ -234,8 +246,12 @@ private slots:
             employeeFields=id && id->isReadOnly() && cin && dialog->findChild<QComboBox *>("employeeService");
             if(!output.isEmpty())dialog->grab().save(output+"/oracle-employee-form.png");dialog->reject();});
         window.findChild<QPushButton *>("addEmployee")->click();QVERIFY(employeeFields);
-        window.navigate(2);QCOMPARE(window.findChild<QTableView *>("stockTable")->model()->columnCount(),9);
-        QCOMPARE(window.findChild<QTableWidget *>("locauxTable")->columnCount(),8);
+        window.navigate(2);QCOMPARE(window.findChild<QTableView *>("stockTable")->model()->columnCount(),10);
+        auto *roomsTable = window.findChild<QTableWidget *>("locauxTable");
+        QCOMPARE(roomsTable->columnCount(),8);
+        QCOMPARE(roomsTable->horizontalHeaderItem(4)->text(),QString("Occupation"));
+        for (int row=0; row<roomsTable->rowCount(); ++row)
+            QVERIFY(roomsTable->item(row,4)->text().contains(" / "));
         QVERIFY2(errors.isEmpty(),qPrintable(errors.join('\n')));
         Motion::instance().setEnabled(true);
     }
@@ -831,6 +847,115 @@ private slots:
         QVERIFY(MedicalRecord::enregistrer(record,&error));QVERIFY(MedicalRecord::importInitial(&error));
         QCOMPARE(MedicalRecord::afficher().size(),1);QCOMPARE(MedicalRecord::afficher().first().animal.name,QString("Dossier personnel"));
     }
+    void medicalContactsAndReminders() {
+        QTemporaryDir folder;
+        QVERIFY(DatabaseManager::instance().initialize(folder.filePath("contacts.sqlite")));
+        auto restore = qScopeGuard([] { DatabaseManager::instance().initialize(":memory:"); });
+        EmailService mail;
+        if (!mail.isConfigured()) {
+            QSignalSpy deliveries(&mail, &EmailService::finished);
+            mail.send("test@example.test", "Essai de rappel", "vaccin-test");
+            QTRY_COMPARE(deliveries.count(), 1);
+            QVERIFY(deliveries.first()[1].toBool());
+            QVERIFY(deliveries.first()[2].toBool());
+        }
+        auto dossier = MedicalRecord::examples().first();
+        dossier.setEmail("test@example.test");
+        dossier.setTelephone("20123456");
+        QString error;
+        QVERIFY2(MedicalRecord::enregistrer(dossier, &error), qPrintable(error));
+        const auto records = MedicalRecord::afficher(&error);
+        QCOMPARE(records.first().getEmail(), dossier.getEmail());
+        QCOMPARE(records.first().getTelephone(), dossier.getTelephone());
+        QCOMPARE(RdvManager::dernierEmail(dossier.getIdAnimal(), records), dossier.getEmail());
+        RendezVous rdv;
+        rdv.idAnimal = dossier.getIdAnimal();
+        rdv.email = dossier.getEmail();
+        rdv.telephone = dossier.getTelephone();
+        rdv.dateRdv = QDateTime::currentDateTime().addDays(2);
+        QVERIFY(RdvManager::planifier(rdv, records));
+        const auto appointments = RdvManager::pourAnimal(rdv.idAnimal, records);
+        QCOMPARE(appointments.last().email, rdv.email);
+        QCOMPARE(appointments.last().telephone, rdv.telephone);
+        Vaccination vaccine;
+        vaccine.idAnimal = rdv.idAnimal;
+        vaccine.nomVaccin = "Test";
+        vaccine.dateVaccin = QDate::currentDate();
+        vaccine.dateRappel = vaccine.dateVaccin.addDays(7);
+        vaccine.email = rdv.email;
+        vaccine.telephone = rdv.telephone;
+        QVERIFY(VaccinationManager::ajouter(vaccine));
+        QVERIFY(VaccinationManager::enregistrerEmail(vaccine.idVaccin, "autre@example.test"));
+        const auto reminders = VaccinationManager::aRappeler(records);
+        const auto found = std::find_if(reminders.cbegin(), reminders.cend(), [&](const Vaccination &v) {
+            return v.idVaccin == vaccine.idVaccin;
+        });
+        QVERIFY(found != reminders.cend());
+        QCOMPARE(found->email, QString("autre@example.test"));
+        QCOMPARE(found->telephone, rdv.telephone);
+    }
+
+    void medicalFridgeAndNotificationScreens() {
+        QTemporaryDir folder;
+        QVERIFY(DatabaseManager::instance().initialize(folder.filePath("frigo.sqlite")));
+        auto restore = qScopeGuard([] { DatabaseManager::instance().initialize(":memory:"); });
+        MainWindow window(true);
+        window.setSession("medical", Accounts::Role::Medical);
+        window.show();
+        auto *page = window.findChild<MedicalWidget *>();
+        QVERIFY(page);
+        auto *open = page->findChild<QPushButton *>("medicalFrigo");
+        QVERIFY(open && open->isVisible());
+        bool tested = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = qobject_cast<ColdChainDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto close = qScopeGuard([&] { dialog->accept(); });
+            auto *temperature = dialog->findChild<QDoubleSpinBox *>();
+            auto *simulate = dialog->findChild<QPushButton *>("simulateFridgeReading");
+            QVERIFY(temperature && simulate);
+            for (double t : {5.0, 9.5, 2.0, 8.0}) {
+                temperature->setValue(t);
+                simulate->click();
+                QCOMPARE(ColdChain::instance()->temperature(), t);
+                QCOMPARE(ColdChain::instance()->horsPlage(), t > 8.0);
+                QVERIFY(ColdChain::instance()->enSimulation());
+            }
+            tested = true;
+        });
+        open->click();
+        QVERIFY(tested);
+        for (const auto &entry : {QString("medicalReminders"), QString("medicalWatch")}) {
+            bool seen = false;
+            QTimer::singleShot(0, &window, [&] {
+                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                    seen = dialog->findChild<QTableWidget *>() != nullptr;
+                    dialog->reject();
+                }
+            });
+            page->findChild<QPushButton *>(entry)->click();
+            QVERIFY(seen);
+        }
+        auto *fileMenu = page->fileMenuButton()->menu();
+        QVERIFY(fileMenu);
+        QList<QAction *> dialogs;
+        for (auto *action : fileMenu->actions()) {
+            if (action->text().startsWith("Rendez-vous")) dialogs << action;
+            if (action->menu() && action->text().contains("SMS")) dialogs << action->menu()->actions();
+        }
+        QCOMPARE(dialogs.size(), 4);
+        for (auto *action : dialogs) {
+            bool opened = false;
+            QTimer::singleShot(0, &window, [&] {
+                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                    opened = dialog->findChild<QTableWidget *>() != nullptr;
+                    dialog->reject();
+                }
+            });
+            action->trigger();
+            QVERIFY2(opened, qPrintable(action->text()));
+        }
+    }
     void medicalPersistenceAndHistory() {
         QTemporaryDir folder; const auto path=folder.filePath("medical.sqlite");
         auto &db=DatabaseManager::instance(); QVERIFY(db.initialize(path));
@@ -974,6 +1099,11 @@ private slots:
                 details->accept();
             } else if(dialog->objectName()=="medicalStatisticsDialog") {
                 statsSeen=true; QCOMPARE(dialog->findChild<QTableWidget *>("medicalStatsTable")->rowCount(),4);
+                QVERIFY(dialog->findChild<StatsCurveWidget *>());
+                auto *filter = dialog->findChild<QComboBox *>("medicalDiagnosticFilter");
+                QVERIFY(filter && filter->count() > 1);
+                filter->setCurrentIndex(1);
+                filter->setCurrentIndex(0);
                 if(!output.isEmpty()) dialog->grab().save(output+"/medical-statistics.png");
                 dialog->accept();
 
@@ -1272,25 +1402,62 @@ private slots:
             }
         }
         sort->setCurrentIndex(0);
-        const int before=model->index(0,2).data().toString().section(' ',0,0).toInt();
-        bool rejected=false,opened=false;
-        QTimer::singleShot(20,[&] {
-            auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget()); if(!dialog) return;
-            opened=true;
-            auto *type=dialog->findChild<QComboBox *>("stockMovementType");
-            auto *amount=dialog->findChild<QSpinBox *>("stockMovementQuantity");
-            auto *save=dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save);
-            type->setCurrentIndex(1); amount->setValue(before+1);
-            auto *feedback=qobject_cast<ValidatedField *>(amount->parentWidget());
-            rejected=feedback && feedback->state()==ValidatedField::Invalid;
-            save->click(); QVERIFY(dialog->isVisible());
-            type->setCurrentIndex(0); amount->setValue(5); save->click();
+        const int originalSize = model->rowCount();
+        auto *movement = stock.findChild<QPushButton *>("stockMovementButton");
+        QVERIFY(movement);
+        QTimer::singleShot(0, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            const auto close = qScopeGuard([&]{ if (dialog->isVisible()) dialog->reject(); });
+            QCOMPARE(dialog->objectName(), QString("stockProductDialog"));
+            dialog->findChild<QLineEdit *>("stockArticleName")->setText("Compresses démo");
+            dialog->findChild<QLineEdit *>("stockLot")->setText("LOT-UI");
+            dialog->findChild<QSpinBox *>("stockAvailable")->setValue(7);
+            dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
         });
-        stock.openMovementDialog(); QVERIFY(opened); QVERIFY(rejected);
-        QCOMPARE(model->index(0,2).data().toString().section(' ',0,0).toInt(),before+5);
-        stock.refresh(); QCOMPARE(model->index(0,2).data().toString().section(' ',0,0).toInt(),before+5);
-        StockWidget reopened;
-        QCOMPARE(reopened.findChild<QTableView *>("stockTable")->model()->index(0,2).data().toString().section(' ',0,0).toInt(),before);
+        movement->click();
+        QCOMPARE(model->rowCount(), originalSize + 1);
+        search->setText("LOT-UI");
+        QCOMPARE(model->rowCount(), 1);
+        QCOMPARE(model->index(0,2).data().toString().section(' ',0,0).toInt(), 7);
+    }
+
+    void stockSystemNotifications() {
+        StockWidget stock;
+        StockRecord lot;
+        lot.article = "REF-TEST";
+        lot.nomArticle = "Compresses";
+        lot.lot = "LOT-TEST";
+        lot.quantity = 5;
+        lot.threshold = 2;
+        lot.expiry = QDate::currentDate().addYears(1);
+        stock.items = {lot};
+        QSignalSpy notices(&stock, &StockWidget::systemAlertRequested);
+        stock.setAlertNotificationsEnabled(true);
+        stock.refreshTable();
+        QCOMPARE(notices.count(), 0);
+        stock.items[0].expiry = QDate::currentDate().addDays(-1);
+        stock.refreshTable();
+        QCOMPARE(notices.count(), 1);
+        QVERIFY(notices.first()[0].toString().contains("Périmé"));
+        QVERIFY(notices.first()[0].toString().contains("LOT-TEST"));
+        stock.refreshTable();
+        QCOMPARE(notices.count(), 1);
+        stock.items[0].expiry = lot.expiry;
+        stock.refreshTable();
+        stock.items[0].quantity = 0;
+        stock.refreshTable();
+        QCOMPARE(notices.count(), 2);
+        QVERIFY(notices.last()[0].toString().contains("Rupture de stock"));
+        stock.items[0].quantity = 5;
+        stock.refreshTable();
+        stock.items[0].quantity = 0;
+        stock.refreshTable();
+        QCOMPARE(notices.count(), 3);
+        stock.setAlertNotificationsEnabled(false);
+        stock.items[0].quantity = 1;
+        stock.refreshTable();
+        QCOMPARE(notices.count(), 3);
     }
     void stockCrudExpiryAndStatistics() {
         StockWidget stock; stock.resize(1050,810); stock.show();
@@ -1317,7 +1484,8 @@ private slots:
             if(!output.isEmpty()) dialog->grab().save(output+"/stock-expiry.png");
             dialog->reject();
         });
-        stock.findChild<QPushButton *>("stockExpiryButton")->click(); QVERIFY(expiryOpened);
+        QVERIFY(!stock.findChild<QPushButton *>("stockExpiryButton"));
+        stock.findChild<QPushButton *>("stockAlertsButton")->click(); QVERIFY(expiryOpened);
         stock.findChild<QComboBox *>("stockStateFilter")->setCurrentIndex(0); table->selectRow(0);
         QTimer::singleShot(20,[] { if(auto *box=qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) box->button(QMessageBox::Yes)->click(); });
         stock.findChild<QPushButton *>("stockDeleteButton")->click(); QCOMPARE(model->rowCount(),18);
@@ -1329,6 +1497,166 @@ private slots:
         } });
         stock.findChild<QPushButton *>("stockStatisticsButton")->click(); QVERIFY(stats);
     }
+    void stockRoomLinksAndNotificationDrafts() {
+        QVERIFY(DatabaseManager::instance().initialize(":memory:"));
+        QSqlQuery q(OracleConnection::database());
+        QVERIFY(q.exec("CREATE TEMP TABLE local(id_local,nom_local,type,etage,id_serv)"));
+        QVERIFY(q.exec("CREATE TEMP TABLE service(id_serv,ref_service)"));
+        QVERIFY(q.exec("CREATE TEMP TABLE employer(id_emp,id_serv,prenom,nom,courriel)"));
+        QVERIFY(q.exec("INSERT INTO service VALUES(1,'SRV-017'),(2,'SRV-022')"));
+        QVERIFY(q.exec("INSERT INTO local VALUES(11,'Dépôt Nord','Dépôt',0,1),(12,'Salle Sud','Salle',1,2)"));
+        QVERIFY(q.exec("INSERT INTO employer VALUES(1,1,'Sans','Courriel',NULL),"
+                       "(2,1,'Nord','Test','nord@example.org'),(3,1,'Autre','Test','autre@example.org'),"
+                       "(4,2,'Sud','Test','sud@example.org')"));
+        QString error;
+        QVector<StockLocation> rooms;
+        QVERIFY2(Stock::locations(&rooms,&error),qPrintable(error));
+        QCOMPARE(rooms.size(),2);
+        QCOMPARE(rooms.first().contactName,QString("Nord Test"));
+        StockWidget page;
+        page.items.resize(2);
+        for (int i=0;i<2;++i) {
+            auto &item=page.items[i];
+            item.article=QString("REF-00%1").arg(i+1);
+            item.localId=rooms[i].id;
+            item.quantity=1;
+            item.threshold=2;
+            item.expiry=QDate::currentDate().addYears(1);
+        }
+        page.setLocations(rooms);
+        auto *filter=page.findChild<QComboBox *>("stockLocalFilter");
+        auto *table=page.findChild<QTableView *>("stockTable");
+        QVERIFY(filter && table);
+        filter->setCurrentIndex(filter->findData(11));
+        QCOMPARE(table->model()->rowCount(),1);
+        QVERIFY(table->model()->index(0,6).data().toString().contains("SRV-017"));
+        page.setLocations(rooms);
+        QCOMPARE(filter->currentData().toInt(),11);
+        filter->setCurrentIndex(0);
+        page.findChild<QLineEdit *>("stockSearch")->setText("depot nord");
+        QCOMPARE(table->model()->rowCount(),1);
+        page.findChild<QLineEdit *>("stockSearch")->setText("SRV-022");
+        QCOMPARE(table->model()->index(0,1).data().toString(),page.items[1].lot);
+        page.findChild<QLineEdit *>("stockSearch")->clear();
+        int drafts=0;
+        QTimer driver;
+        connect(&driver,&QTimer::timeout,&page,[&] {
+            auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            if (dialog->objectName()=="stockAlertsDialog") {
+                if (drafts) { dialog->reject(); return; }
+                auto *list=dialog->findChild<QTableWidget *>();
+                list->selectAll();
+                // A queue of independent drafts opens for the two responsible employees.
+                for(auto *button:dialog->findChildren<QPushButton *>()) if(button->text().contains("Notifier")) {
+                    QTimer::singleShot(0,button,&QPushButton::click);
+                    return;
+                }
+            } else {
+                auto close=qScopeGuard([&]{dialog->reject();});
+                auto *body=dialog->findChild<QPlainTextEdit *>();
+                QVERIFY(body);
+                ++drafts;
+                const bool north=body->toPlainText().contains("SRV-017");
+                QCOMPARE(body->toPlainText().contains("SRV-022"),!north);
+                bool recipient=false;
+                for(auto *label:dialog->findChildren<QLabel *>())
+                    recipient |= label->text().contains(north?"nord@example.org":"sud@example.org");
+                QVERIFY(recipient);
+            }
+        });
+        driver.start(35);
+        page.findChild<QPushButton *>("stockAlertsButton")->click();
+        QCOMPARE(drafts,2);
+    }
+
+    void stockOrderPdfAndReceptionLocal() {
+        QVERIFY(DatabaseManager::instance().initialize(":memory:"));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString previousName=qApp->applicationName();
+        qApp->setApplicationName("ANIWORLD-Stock-" + QFileInfo(folder.path()).fileName());
+        const bool nativeDisabled=qApp->testAttribute(Qt::AA_DontUseNativeDialogs);
+        qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
+        StockPdfViewerStub viewer;
+        QDesktopServices::setUrlHandler("file",&viewer,"preview");
+        const auto cleanup=qScopeGuard([&] {
+            QDesktopServices::unsetUrlHandler("file");
+            qApp->setAttribute(Qt::AA_DontUseNativeDialogs,nativeDisabled);
+            QFile::remove(StockJournal::filePath());
+            qApp->setApplicationName(previousName);
+        });
+        QSettings journal(StockJournal::filePath(),QSettings::IniFormat);
+        journal.beginWriteArray("suppliers",1);journal.setArrayIndex(0);
+        journal.setValue("id",1);journal.setValue("name","Test fournisseur");
+        journal.setValue("leadDays",2);journal.endArray();journal.sync();
+        StockWidget stock;
+        stock.items.resize(1);
+        auto &record=stock.items[0];
+        record.article="REF-010";record.idArticle=10;record.nomArticle="Compresses";
+        record.quantity=1;record.threshold=3;record.localId=7;record.lot="LOT-10";
+        stock.setLocations({{7,"Dépôt Est","Stock",0,"SRV-010",{},{}},
+                            {8,"Dépôt Ouest","Stock",0,"SRV-011",{},{}}});
+        const QString path=folder.filePath("Commande.pdf");
+        bool pdfRequested=false, receiptRequested=false, reviewed=false;
+        QElapsedTimer elapsed; elapsed.start();
+        QString lastWindow;
+        QTimer driver;
+        connect(&driver,&QTimer::timeout,&stock,[&] {
+            auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            if (lastWindow != dialog->windowTitle()) {
+                lastWindow = dialog->windowTitle();
+                qInfo() << "Stock PDF test" << lastWindow;
+            }
+            if (elapsed.elapsed()>15000) {dialog->reject();return;}
+            if (auto *file=qobject_cast<QFileDialog *>(dialog)) {
+                file->setDirectory(folder.path());
+                if (auto *edit=file->findChild<QLineEdit *>("fileNameEdit"))
+                    edit->setText(QFileInfo(path).fileName());
+                QMetaObject::invokeMethod(file,"accept",Qt::QueuedConnection);
+                return;
+            }
+            if(auto *box=qobject_cast<QMessageBox *>(dialog)) {box->accept();return;}
+            QString buttonText;
+            if (dialog->objectName()=="stockReplenishmentDialog") {
+                if(pdfRequested){dialog->reject();return;}
+                pdfRequested=true;
+                buttonText="Générer le bon";
+            } else if (dialog->objectName()=="stockPurchasesDialog") {
+                if(receiptRequested){dialog->reject();return;}
+                receiptRequested=true;
+                buttonText="Importer une facture";
+            } else if (dialog->objectName()=="stockPurchaseReviewDialog") {
+                const auto close=qScopeGuard([&]{dialog->reject();});
+                auto *rooms=dialog->findChild<QComboBox *>("purchaseLocal");
+                auto *table=dialog->findChild<QTableWidget *>("purchaseLines");
+                QVERIFY(rooms && table);QCOMPARE(table->rowCount(),1);
+                rooms->setCurrentIndex(rooms->findData(7));
+                QCOMPARE(table->item(0,0)->text(),QString("Compresses"));
+                QCOMPARE(table->item(0,1)->text(),QString("LOT-10"));
+                QCOMPARE(table->item(0,5)->text(),QString("REF-010"));
+                rooms->setCurrentIndex(rooms->findData(8));
+                QVERIFY(table->item(0,5)->text().startsWith("REF-"));
+                QVERIFY(table->item(0,5)->text()!="REF-010");
+                reviewed=true;
+                return;
+            }
+            for(auto *button:dialog->findChildren<QPushButton *>())
+                if(!buttonText.isEmpty() && button->text().contains(buttonText)) {
+                    QTimer::singleShot(0,button,&QPushButton::click);return;
+                }
+            dialog->reject();
+        });
+        driver.start(50);
+        stock.findChild<QPushButton *>("stockReplenishmentButton")->click();
+        QPdfDocument pdf;QCOMPARE(pdf.load(path),QPdfDocument::Error::None);
+        const QString content=pdf.getAllText(0).text();
+        QVERIFY(content.contains("SRV-010"));QVERIFY(content.contains("Compresses"));
+        stock.findChild<QPushButton *>("stockPurchasesButton")->click();
+        QVERIFY(reviewed);
+    }
+
     void stockNewModules() {
         QVERIFY(DatabaseManager::instance().initialize(":memory:"));
         QTemporaryDir temporary;QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,temporary.path());
@@ -1365,7 +1693,7 @@ private slots:
             const QSize target=QGuiApplication::platformName()=="windows"
                 ?size.boundedTo(main->screen()->availableGeometry().size()-QSize(40,60)).expandedTo(main->minimumSize()):size;
             main->resize(target); QTest::qWait(200); QCOMPARE(main->size(),target);
-            for(const auto &name:{"stockMovementButton","stockExportButton","stockEditButton","stockExpiryButton","stockPurchasesButton","stockAlertsButton","stockReplenishmentButton"}) {
+            for(const auto &name:{"stockMovementButton","stockExportButton","stockEditButton","stockPurchasesButton","stockAlertsButton","stockReplenishmentButton"}) {
                 auto *button=stock->findChild<QPushButton *>(name); QVERIFY(button->isVisible());
                 QVERIFY(stock->rect().contains(QRect(button->mapTo(stock,QPoint()),button->size())));
             }
@@ -1562,6 +1890,13 @@ private slots:
 
     void oracleLocalStockEmployeeFeedback() {
         if (qEnvironmentVariable("ANIWORLD_FIVE_TESTS") != "1") QSKIP("Oracle tests opt-in.");
+        const QString appName = qApp->applicationName(), orgName = qApp->organizationName();
+        qApp->setApplicationName("ANIWORLD");
+        qApp->setOrganizationName("ANIWORLD");
+        const auto restoreNames = qScopeGuard([&] {
+            qApp->setApplicationName(appName);
+            qApp->setOrganizationName(orgName);
+        });
         auto &db = DatabaseManager::instance();
         QVERIFY2(db.initializeOracle(), qPrintable(db.lastError()));
         const auto restore = qScopeGuard([&]{ db.initialize(":memory:"); });
@@ -1597,20 +1932,13 @@ private slots:
         const QString existing = table->model()->index(0,1).data().toString();
         bool productOpened = false;
         QTimer::singleShot(0, [&] {
-            auto *movement = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            QVERIFY(movement);
-            const auto cancel = qScopeGuard([&]{movement->reject();});
-            auto *add = movement->findChild<QPushButton *>("stockAddArticleButton");
-            QVERIFY(add);
-            QTimer::singleShot(0, [&] {
-                auto *product = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                QVERIFY(product);
-                const auto close = qScopeGuard([&]{product->reject();});
-                productOpened = true;
-                checkText(product, "stockArticleName", existing, ValidatedField::Invalid);
-                checkText(product, "stockArticleName", "REF-TEST-FEEDBACK-QT", ValidatedField::Valid);
-            });
-            add->click();
+            auto *product = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(product);
+            const auto close = qScopeGuard([&]{product->reject();});
+            QCOMPARE(product->objectName(), QString("stockProductDialog"));
+            productOpened = true;
+            checkText(product, "stockArticleName", existing, ValidatedField::Invalid);
+            checkText(product, "stockArticleName", "REF-TEST-FEEDBACK-QT", ValidatedField::Valid);
         });
         stock.openMovementDialog();
         QVERIFY(productOpened);
@@ -1971,9 +2299,35 @@ private slots:
         page->findChild<QPushButton *>("locauxAddButton")->click();
         auto *form=page->findChild<LocalForm *>();QVERIFY(form);QVERIFY(!form->isWindow());
         form->findChild<QLineEdit *>("localName")->setText("Consultation intégration");
+        auto clickVisible = [](QWidget *widget, const QString &text) {
+            for (auto *button : widget->findChildren<QPushButton *>()) {
+                if (button->isVisible() && button->isEnabled() && button->text() == text) {
+                    button->click();
+                    return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(clickVisible(form, "4"));
         if(!output.isEmpty())form->grab().save(output+"/locaux-add.png");
         form->findChild<QPushButton *>("saveLocal")->click();
         QCOMPARE(repo->all().size(),before+1);
+        const int createdId = page->m_selectedId;
+        auto *notice = page->findChild<QLabel *>("toast");
+        QVERIFY(notice && repo->find(createdId));
+        auto lifecycleStep = [&](const QString &button, int expectedCount, RoomState state, const QString &message) {
+            QVERIFY(clickVisible(page, button));
+            QCOMPARE(repo->find(createdId)->occupancy, expectedCount);
+            QCOMPARE(repo->find(createdId)->state(), state);
+            QVERIFY2(notice->text().contains(message), qPrintable(notice->text()));
+        };
+        lifecycleStep("Affecter un animal", 1, RoomState::Occupied, "1 / 4");
+        lifecycleStep("Affecter un animal", 2, RoomState::Occupied, "2 / 4");
+        lifecycleStep("Retirer (−1)", 1, RoomState::Occupied, "Animal retiré");
+        lifecycleStep("Retirer (−1)", 0, RoomState::ToClean, "vide — à nettoyer");
+        lifecycleStep("Nettoyage terminé", 0, RoomState::Available, "propre — disponible");
+        lifecycleStep("Signaler à nettoyer", 0, RoomState::ToClean, "signalé à nettoyer");
+        lifecycleStep("Nettoyage terminé", 0, RoomState::Available, "propre — disponible");
         page->findChild<QLineEdit *>("locauxSearch")->clear();
         for(const QSize size:{QSize(1400,900),QSize(1100,700)}) {
             main.resize(size); QTest::qWait(450); QCOMPARE(main.size(),size);

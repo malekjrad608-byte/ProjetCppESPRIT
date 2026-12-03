@@ -1,6 +1,9 @@
+#include "../database/oracleconnection.h"
+#include <QSignalBlocker>
 #include "stock.h"
 #include "stockjournal.h"
-#include "../ui/localchoice.h"
+#include "stocklocationchoice.h"
+#include <QMap>
 #include <QPdfDocument>
 #include "inventoryfeatures.h"
 
@@ -458,8 +461,12 @@ void showPurchaseHistory(QWidget *parent)
                     "Aucune facture d'achat validée pour le moment.");
 }
 
-bool importInvoice(QWidget *parent, const QVector<StockRecord> &items)
+bool importInvoice(QWidget *parent, const QVector<StockRecord> &items, const QVector<StockLocation> &rooms)
 {
+    if (OracleConnection::isOracle() && rooms.isEmpty()) {
+        QMessageBox::information(parent, "Local requis", "Créez un local avant de réceptionner une facture.");
+        return false;
+    }
     const QString pdfPath = QFileDialog::getOpenFileName(parent, "Importer une facture d'achat", QString(), "Factures PDF (*.pdf)");
     if (pdfPath.isEmpty()) return false;
     QString extractError;
@@ -541,7 +548,7 @@ bool importInvoice(QWidget *parent, const QVector<StockRecord> &items)
     form->addRow("N° de facture *", invoiceNoEdit);
     form->addRow("Date de facture", invoiceDateEdit);
     form->addRow("PDF source", fileLabel);
-    auto *localBox=new QComboBox;localBox->setObjectName("purchaseLocal");LocalChoice::populate(localBox);
+    auto *localBox=new QComboBox;localBox->setObjectName("purchaseLocal");populateStockLocations(localBox, rooms, rooms.size() == 1 ? rooms.first().id : 0);
     auto *typeBox=new QComboBox;typeBox->addItems({"Matériel Clinique","Soins","Alimentation","Hygiène"});
     form->addRow("Local de réception *",localBox);form->addRow("Type article (nouveaux articles)",typeBox);
     root->addLayout(form);
@@ -557,6 +564,43 @@ bool importInvoice(QWidget *parent, const QVector<StockRecord> &items)
     table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
     root->addWidget(table,1);
 
+    auto suggestReference = [&](int row) {
+        auto *ref = table->item(row,5);
+        if (!ref || (!ref->text().isEmpty() && ref->text() != ref->data(Qt::UserRole).toString())) return;
+        const QSignalBlocker blocker(table);
+        const QString name = table->item(row,0)->text().trimmed();
+        const QString lot = table->item(row,1)->text().trimmed();
+        QString proposed;
+        const int room = localBox->currentData().toInt();
+        const int linkedId = table->item(row,0)->data(Qt::UserRole).toInt();
+        const StockRecord *match = nullptr;
+        bool ambiguous = false;
+        for (const auto &item : items) {
+            if (item.localId != room || item.lot.compare(lot, Qt::CaseInsensitive) != 0 ||
+                item.nomArticle.compare(name, Qt::CaseInsensitive) != 0) continue;
+            if (item.idArticle > 0 && item.idArticle == linkedId) {
+                match = &item;
+                ambiguous = false;
+                break;
+            }
+            if (match) ambiguous = true;
+            match = &item;
+        }
+        if (ambiguous) {
+            ref->setToolTip("Plusieurs références correspondent à ce local et à ce lot. Saisissez la référence à réceptionner.");
+        } else if (match) {
+            proposed = match->article;
+            table->item(row,4)->setText(match->expiry.toString("dd/MM/yyyy"));
+            table->item(row,1)->setText(match->lot);
+        } else {
+            QSet<QString> reserved;
+            for (int r=0; r<table->rowCount(); ++r)
+                if (r!=row && table->item(r,5)) reserved.insert(table->item(r,5)->text());
+            proposed = Stock::nextReference(items, reserved);
+        }
+        ref->setText(proposed);
+        ref->setData(Qt::UserRole, proposed);
+    };
     auto addTableRow = [&](const ParsedInvoiceLine *line) {
         const int row = table->rowCount();
         table->insertRow(row);
@@ -565,20 +609,30 @@ bool importInvoice(QWidget *parent, const QVector<StockRecord> &items)
             ? line->expiry.toString("dd/MM/yyyy") : defaultExpiry.toString("dd/MM/yyyy");
         const QString priceText = (line && line->fromPurchaseOrder)
             ? QString() : (line ? QString::number(line->unitPrice, 'f', 3) : QStringLiteral("0.000"));
-        QString reference=line ? (line->article+"-"+line->lot).left(250) : QString();
+        QString reference;
         QString name=line?line->article:QString();
         if(line && line->fromPurchaseOrder) {
             reference=line->article;
-            for(const auto &item:items)if(item.idArticle==line->articleId && item.article==line->article){name=item.nomArticle;expiryText=item.expiry.toString("dd/MM/yyyy");break;}
+            for(const auto &item:items)if(item.idArticle==line->articleId && (item.article==line->article ||
+                (item.lot==line->lot && item.nomArticle.section("] ",-1).trimmed().compare(line->article.section("] ",-1).trimmed(),Qt::CaseInsensitive)==0))){
+                reference=item.article; name=item.nomArticle;expiryText=item.expiry.toString("dd/MM/yyyy");break;}
         }
         QStringList values={name,line?line->lot:QString("LOT-"),line?QString::number(line->quantity,'g',10):QString("1"),priceText,expiryText,reference};
         for(int col=0;col<values.size();++col){
             auto *cell=new QTableWidgetItem(values[col]);
             if(col==0 && line){cell->setData(Qt::UserRole,line->articleId);cell->setData(Qt::UserRole+2,line->category);}
             if(line && line->fromPurchaseOrder && col<=2){cell->setFlags(cell->flags() & ~Qt::ItemIsEditable);cell->setToolTip("Information du bon de commande ANIWORLD");}
+            if (col==5) cell->setData(Qt::UserRole,reference);
             table->setItem(row,col,cell);
         }
+        suggestReference(row);
     };
+    QObject::connect(localBox, &QComboBox::currentIndexChanged, &dialog, [&] {
+        for (int row=0; row<table->rowCount(); ++row) suggestReference(row);
+    });
+    QObject::connect(table, &QTableWidget::cellChanged, &dialog, [&](int row, int col) {
+        if (col==0 || col==1) suggestReference(row);
+    });
     for (const ParsedInvoiceLine &line : parsedLines) addTableRow(&line);
     if (parsedLines.isEmpty()) addTableRow(nullptr);
 
@@ -637,8 +691,10 @@ bool importInvoice(QWidget *parent, const QVector<StockRecord> &items)
         const QString expiryText=table->item(r,4)->text().trimmed();
         QDate expiry=QDate::fromString(expiryText,"dd/MM/yyyy");if(!expiry.isValid())expiry=findDate(expiryText);
         const QString reference=table->item(r,5)->text().trimmed();
-        int targetLocal=localBox->currentData().toInt();QString targetType=typeBox->currentText();
-        for(const auto &existing:items)if(existing.article==reference){targetLocal=existing.localId;targetType=existing.category;break;}
+        const int targetLocal = localBox->currentData().toInt();
+        QString targetType = table->item(r,0)->data(Qt::UserRole+2).toString().trimmed();
+        if (targetType.isEmpty()) targetType = typeBox->currentText();
+        for(const auto &existing:items)if(existing.article==reference){targetType=existing.category;break;}
         reception.append({reference,name,lot,targetType,qty,targetLocal,expiry});
         double previousPrice=-1;QSettings history(localDataFile(),QSettings::IniFormat);
         const int count=history.beginReadArray("purchaseHistory");
@@ -703,25 +759,8 @@ bool importInvoice(QWidget *parent, const QVector<StockRecord> &items)
 
 void showAlertsDialog(QWidget *parent, const QVector<StockRecord> &items)
 {
-    struct Alert { StockRecord item; QString kind; QString details; };
-    QVector<Alert> alerts;
-    const QDate today=QDate::currentDate();
-    for(const StockRecord &item:items) {
-        // A stock alert remains active only while the quantity is at/below
-        // the configured minimum. Once replenished above it, the alert clears.
-        if(item.quantity<=item.threshold) {
-            const QString kind=item.quantity<=0?QStringLiteral("Rupture de stock"):QStringLiteral("Seuil minimum atteint");
-            alerts.append({item,kind,QString("Disponible : %1 %2 ; seuil minimum : %3").arg(item.quantity).arg(item.unit).arg(item.threshold)});
-        }
-        // Expiry alerts are useful only for lots that still have available stock.
-        if(item.quantity>0 && item.expiry.isValid() && item.expiry<=today.addDays(30)) {
-            const int days=today.daysTo(item.expiry);
-            const QString kind=days<0?QStringLiteral("Périmé"):days==0?QStringLiteral("Péremption aujourd'hui"):QStringLiteral("Péremption proche");
-            const QString details=days<0?QString("Périmé depuis %1 jour(s), date : %2").arg(-days).arg(item.expiry.toString("dd/MM/yyyy")):
-                QString("Échéance dans %1 jour(s), date : %2").arg(days).arg(item.expiry.toString("dd/MM/yyyy"));
-            alerts.append({item,kind,details});
-        }
-    }
+    using Alert = InventoryFeatures::Alert;
+    const auto alerts = InventoryFeatures::activeAlerts(items);
 
     QDialog dialog(parent);
     dialog.setWindowTitle("Alertes de stock et de péremption");dialog.setObjectName("stockAlertsDialog");
@@ -732,15 +771,15 @@ void showAlertsDialog(QWidget *parent, const QVector<StockRecord> &items)
     title->setStyleSheet(QStringLiteral("font-size:20px;font-weight:800;color:%1;").arg(kPrimaryDark)); root->addWidget(title);
     auto *sub=new QLabel("Les alertes de stock se ferment automatiquement dès que la quantité repasse au-dessus du seuil minimum. Les lots périmés ou proches de leur échéance restent signalés tant qu'une quantité est disponible.");
     sub->setWordWrap(true); sub->setStyleSheet(QStringLiteral("color:%1;").arg(kMuted)); root->addWidget(sub);
-    auto *table=new QTableWidget; table->setColumnCount(5); table->setHorizontalHeaderLabels({"ALERTE","ARTICLE","LOT","STOCK","DÉTAILS"});
+    auto *table=new QTableWidget; table->setColumnCount(6); table->setHorizontalHeaderLabels({"ALERTE","ARTICLE","LOT","LOCAL / SERVICE","STOCK","DÉTAILS"});
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch); table->verticalHeader()->setVisible(false);
     table->setSelectionBehavior(QAbstractItemView::SelectRows); table->setSelectionMode(QAbstractItemView::ExtendedSelection); table->setEditTriggers(QAbstractItemView::NoEditTriggers); table->setAlternatingRowColors(true);
     for(int i=0;i<alerts.size();++i) {
         const Alert &a=alerts.at(i); const int row=table->rowCount(); table->insertRow(row);
-        QStringList values={a.kind,a.item.article,a.item.lot,QString::number(a.item.quantity)+" "+a.item.unit,a.details};
+        QStringList values={a.kind,a.item.article,a.item.lot,a.item.locationLabel(),QString::number(a.item.quantity)+" "+a.item.unit,a.details};
         for(int c=0;c<values.size();++c) { auto *cell=new QTableWidgetItem(values.at(c)); if(c==0) { cell->setData(Qt::UserRole,i); cell->setForeground(QColor(a.kind.contains("Périm")?"#B94A48":a.kind.contains("Rupture")?"#B94A48":"#C87920")); } table->setItem(row,c,cell); }
     }
-    if(alerts.isEmpty()) { table->setRowCount(1); auto *empty=new QTableWidgetItem("Aucune alerte active. Les quantités sont au-dessus des seuils minimums et aucun lot en stock n'approche de sa péremption."); empty->setTextAlignment(Qt::AlignCenter); table->setItem(0,0,empty); table->setSpan(0,0,1,5); }
+    if(alerts.isEmpty()) { table->setRowCount(1); auto *empty=new QTableWidgetItem("Aucune alerte active. Les quantités sont au-dessus des seuils minimums et aucun lot en stock n'approche de sa péremption."); empty->setTextAlignment(Qt::AlignCenter); table->setItem(0,0,empty); table->setSpan(0,0,1,table->columnCount()); }
     root->addWidget(table,1);
     auto *buttonsRow=new QHBoxLayout; auto *notify=featureButton("✉ Notifier le local / dépôt",true); auto *close=featureButton("Fermer"); buttonsRow->addStretch(1); buttonsRow->addWidget(notify); buttonsRow->addWidget(close); root->addLayout(buttonsRow);
     QObject::connect(notify,&QPushButton::clicked,&dialog,[&]() {
@@ -754,115 +793,126 @@ void showAlertsDialog(QWidget *parent, const QVector<StockRecord> &items)
             return;
         }
 
-        QStringList sections;
-        bool hasStockAlert=false;
-        bool hasExpiryAlert=false;
-        for(int index:selected) {
-            if(index<0 || index>=alerts.size()) continue;
-            const Alert &a=alerts.at(index);
-            QString section=QString("Article : %1\nLot : %2\nQuantité disponible : %3 %4\nSeuil minimum : %5\nAlerte : %6")
-                .arg(a.item.article,a.item.lot)
-                .arg(a.item.quantity)
-                .arg(a.item.unit)
-                .arg(a.item.threshold)
-                .arg(a.kind);
+        const QRegularExpression validAddress(QStringLiteral("^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$"));
+        const QString fallback = QSettings(localDataFile(), QSettings::IniFormat)
+                                     .value("notifications/localEmail").toString().trimmed();
+        QMap<QString, QList<int>> groups;
+        QMap<QString, QString> contactNames;
+        for (int index : selected) {
+            const auto &room = alerts.at(index).item.location;
+            const bool linked = validAddress.match(room.email).hasMatch();
+            const QString address = (linked ? room.email : fallback).toLower();
+            groups[address].append(index);
+            if (linked) contactNames[address] = room.contactName;
+        }
+        auto preview = [&](const QList<int> &group, const QString &localEmail, const QString &contactName) {
+            QStringList sections;
+            bool hasStockAlert=false;
+            bool hasExpiryAlert=false;
+            for(int index:group) {
+                if(index<0 || index>=alerts.size()) continue;
+                const Alert &a=alerts.at(index);
+                QString section=QString("Article : %1\nLot : %2\nQuantité disponible : %3 %4\nSeuil minimum : %5\nAlerte : %6")
+                    .arg(a.item.article,a.item.lot)
+                    .arg(a.item.quantity)
+                    .arg(a.item.unit)
+                    .arg(a.item.threshold)
+                    .arg(a.kind);
 
-            if(a.kind=="Rupture de stock" || a.kind=="Seuil minimum atteint") {
-                hasStockAlert=true;
-                if(a.item.quantity<=0)
-                    section+=QStringLiteral("\nAction demandée : l'article est en rupture de stock. Merci d'organiser son réapprovisionnement dans les meilleurs délais.");
-                else
-                    section+=QStringLiteral("\nAction demandée : le stock a atteint ou dépassé à la baisse son seuil minimum. Merci de prévoir un réapprovisionnement afin d'éviter une rupture.");
+                section += QString("\nLocal / service : %1\nDésignation : %2").arg(a.item.locationLabel(), a.item.nomArticle);
+                if(a.kind=="Rupture de stock" || a.kind=="Seuil minimum atteint") {
+                    hasStockAlert=true;
+                    if(a.item.quantity<=0)
+                        section+=QStringLiteral("\nAction demandée : l'article est en rupture de stock. Merci d'organiser son réapprovisionnement dans les meilleurs délais.");
+                    else
+                        section+=QStringLiteral("\nAction demandée : le stock a atteint ou dépassé à la baisse son seuil minimum. Merci de prévoir un réapprovisionnement afin d'éviter une rupture.");
+                } else {
+                    hasExpiryAlert=true;
+                    section+=QString("\nDétails : %1").arg(a.details);
+                    section+=QStringLiteral("\nAction demandée : merci de vérifier ce lot et d'organiser son retrait ou son remplacement conformément aux procédures internes.");
+                }
+                sections << section;
+            }
+            if(sections.isEmpty()) return;
+
+            QString subject;
+            if(hasStockAlert && hasExpiryAlert)
+                subject=QStringLiteral("ANIWORLD — Action requise : stock et péremption");
+            else if(hasStockAlert)
+                subject=QStringLiteral("ANIWORLD — Article à réapprovisionner");
+            else
+                subject=QStringLiteral("ANIWORLD — Vérification d'un lot proche de péremption");
+
+            QString body=QStringLiteral("Bonjour,\n\n");
+            if(hasStockAlert)
+                body+=QStringLiteral("Une action est requise concernant le stock des articles ci-dessous. Merci de prendre en charge leur réapprovisionnement afin d'assurer la continuité du service.\n\n");
+            if(hasExpiryAlert)
+                body+=QStringLiteral("Nous vous signalons également les lots périmés ou proches de leur date de péremption. Merci de vérifier les informations et de prendre les mesures nécessaires.\n\n");
+            body+=QStringLiteral("DÉTAILS DES ALERTES\n\n");
+            body+=sections.join(QStringLiteral("\n\n----------------------------------------\n\n"));
+            body+=QStringLiteral("\n\nMerci de confirmer la prise en charge de cette demande.\n\nCordialement,\nService de gestion du stock\nANIWORLD");
+
+            const bool recipientConfigured = validAddress.match(localEmail).hasMatch();
+
+            QDialog messageDialog(&dialog);
+            messageDialog.setWindowTitle(QStringLiteral("Notification au local / dépôt"));
+            messageDialog.resize(820,650);
+            messageDialog.setMinimumSize(700,560);
+            applyFeatureDialogStyle(messageDialog);
+            auto *messageLayout=new QVBoxLayout(&messageDialog);
+            auto *messageTitle=new QLabel(QStringLiteral("Message prêt à envoyer au local / dépôt"));
+            messageTitle->setStyleSheet(QStringLiteral("font-size:20px;font-weight:800;color:%1;").arg(kPrimaryDark));
+            messageLayout->addWidget(messageTitle);
+            auto *messageHelp=new QLabel(QStringLiteral("Les informations ci-dessous sont remplies automatiquement à partir des alertes sélectionnées. Vérifiez le message avant l'envoi."));
+            messageHelp->setWordWrap(true);
+            messageHelp->setStyleSheet(QStringLiteral("color:%1;").arg(kMuted));
+            messageLayout->addWidget(messageHelp);
+
+            auto *messageEdit=new QPlainTextEdit;
+            messageEdit->setPlainText(body);
+            messageEdit->setMinimumHeight(360);
+            messageEdit->setStyleSheet(QStringLiteral("QPlainTextEdit { background:#FFFFFF; color:%1; border:1px solid %2; border-radius:6px; padding:10px; font-family:'Segoe UI'; font-size:11pt; }").arg(kInk,kBorder));
+            messageLayout->addWidget(messageEdit,1);
+
+            auto *recipientInfo=new QLabel;
+            recipientInfo->setWordWrap(true);
+            if(recipientConfigured) {
+                recipientInfo->setText(QStringLiteral("Destinataire : %1 %2").arg(contactName,localEmail));
+                recipientInfo->setStyleSheet(QStringLiteral("color:%1;font-weight:600;").arg(kPrimaryDark));
             } else {
-                hasExpiryAlert=true;
-                section+=QString("\nDétails : %1").arg(a.details);
-                section+=QStringLiteral("\nAction demandée : merci de vérifier ce lot et d'organiser son retrait ou son remplacement conformément aux procédures internes.");
+                recipientInfo->setText(QStringLiteral("Aucun courriel valide pour le service du local. Ajoutez une seule fois la clé [notifications] localEmail=adresse@local.tn dans le fichier :\n%1\nAucune adresse e-mail ne sera demandée dans cette fenêtre.").arg(localDataFile()));
+                recipientInfo->setStyleSheet(QStringLiteral("color:#B45B21;font-weight:600;"));
             }
-            sections << section;
-        }
-        if(sections.isEmpty()) return;
+            messageLayout->addWidget(recipientInfo);
 
-        QString subject;
-        if(hasStockAlert && hasExpiryAlert)
-            subject=QStringLiteral("ANIWORLD — Action requise : stock et péremption");
-        else if(hasStockAlert)
-            subject=QStringLiteral("ANIWORLD — Article à réapprovisionner");
-        else
-            subject=QStringLiteral("ANIWORLD — Vérification d'un lot proche de péremption");
+            auto *messageButtons=new QHBoxLayout;
+            auto *sendButton=featureButton(QStringLiteral("✉ Envoyer au local / dépôt"),true);
+            auto *closeMessageButton=featureButton(QStringLiteral("Fermer"));
+            sendButton->setEnabled(recipientConfigured);
+            sendButton->setToolTip(recipientConfigured ? QStringLiteral("Ouvrir le client e-mail avec le message prérempli") : QStringLiteral("Configurez l'adresse du local une seule fois dans aniworld_features.ini"));
+            messageButtons->addStretch(1);
+            messageButtons->addWidget(sendButton);
+            messageButtons->addWidget(closeMessageButton);
+            messageLayout->addLayout(messageButtons);
 
-        QString body=QStringLiteral("Bonjour,\n\n");
-        if(hasStockAlert)
-            body+=QStringLiteral("Une action est requise concernant le stock des articles ci-dessous. Merci de prendre en charge leur réapprovisionnement afin d'assurer la continuité du service.\n\n");
-        if(hasExpiryAlert)
-            body+=QStringLiteral("Nous vous signalons également les lots périmés ou proches de leur date de péremption. Merci de vérifier les informations et de prendre les mesures nécessaires.\n\n");
-        body+=QStringLiteral("DÉTAILS DES ALERTES\n\n");
-        body+=sections.join(QStringLiteral("\n\n----------------------------------------\n\n"));
-        body+=QStringLiteral("\n\nMerci de confirmer la prise en charge de cette demande.\n\nCordialement,\nService de gestion du stock\nANIWORLD");
-
-        // Le destinataire du local est configuré une seule fois dans le fichier
-        // local Qt. Aucune saisie d'adresse n'est demandée à chaque notification.
-        QSettings localSettings(localDataFile(),QSettings::IniFormat);
-        localSettings.beginGroup(QStringLiteral("notifications"));
-        const QString localEmail=localSettings.value(QStringLiteral("localEmail")).toString().trimmed();
-        localSettings.endGroup();
-        const bool recipientConfigured=QRegularExpression(QStringLiteral("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")).match(localEmail).hasMatch();
-
-        QDialog messageDialog(&dialog);
-        messageDialog.setWindowTitle(QStringLiteral("Notification au local / dépôt"));
-        messageDialog.resize(820,650);
-        messageDialog.setMinimumSize(700,560);
-        applyFeatureDialogStyle(messageDialog);
-        auto *messageLayout=new QVBoxLayout(&messageDialog);
-        auto *messageTitle=new QLabel(QStringLiteral("Message prêt à envoyer au local / dépôt"));
-        messageTitle->setStyleSheet(QStringLiteral("font-size:20px;font-weight:800;color:%1;").arg(kPrimaryDark));
-        messageLayout->addWidget(messageTitle);
-        auto *messageHelp=new QLabel(QStringLiteral("Les informations ci-dessous sont remplies automatiquement à partir des alertes sélectionnées. Vérifiez le message avant l'envoi."));
-        messageHelp->setWordWrap(true);
-        messageHelp->setStyleSheet(QStringLiteral("color:%1;").arg(kMuted));
-        messageLayout->addWidget(messageHelp);
-
-        auto *messageEdit=new QPlainTextEdit;
-        messageEdit->setPlainText(body);
-        messageEdit->setMinimumHeight(360);
-        messageEdit->setStyleSheet(QStringLiteral("QPlainTextEdit { background:#FFFFFF; color:%1; border:1px solid %2; border-radius:6px; padding:10px; font-family:'Segoe UI'; font-size:11pt; }").arg(kInk,kBorder));
-        messageLayout->addWidget(messageEdit,1);
-
-        auto *recipientInfo=new QLabel;
-        recipientInfo->setWordWrap(true);
-        if(recipientConfigured) {
-            recipientInfo->setText(QStringLiteral("Destinataire configuré : %1").arg(localEmail));
-            recipientInfo->setStyleSheet(QStringLiteral("color:%1;font-weight:600;").arg(kPrimaryDark));
-        } else {
-            recipientInfo->setText(QStringLiteral("Adresse du local non configurée. Ajoutez une seule fois la clé [notifications] localEmail=adresse@local.tn dans le fichier :\n%1\nAucune adresse e-mail ne sera demandée dans cette fenêtre.").arg(localDataFile()));
-            recipientInfo->setStyleSheet(QStringLiteral("color:#B45B21;font-weight:600;"));
-        }
-        messageLayout->addWidget(recipientInfo);
-
-        auto *messageButtons=new QHBoxLayout;
-        auto *sendButton=featureButton(QStringLiteral("✉ Envoyer au local / dépôt"),true);
-        auto *closeMessageButton=featureButton(QStringLiteral("Fermer"));
-        sendButton->setEnabled(recipientConfigured);
-        sendButton->setToolTip(recipientConfigured ? QStringLiteral("Ouvrir le client e-mail avec le message prérempli") : QStringLiteral("Configurez l'adresse du local une seule fois dans aniworld_features.ini"));
-        messageButtons->addStretch(1);
-        messageButtons->addWidget(sendButton);
-        messageButtons->addWidget(closeMessageButton);
-        messageLayout->addLayout(messageButtons);
-
-        QObject::connect(sendButton,&QPushButton::clicked,&messageDialog,[&]() {
-            QUrl url(QStringLiteral("mailto:")+localEmail);
-            QUrlQuery query;
-            query.addQueryItem(QStringLiteral("subject"),subject);
-            query.addQueryItem(QStringLiteral("body"),messageEdit->toPlainText());
-            url.setQuery(query);
-            if(!QDesktopServices::openUrl(url)) {
-                QMessageBox::warning(&messageDialog,QStringLiteral("Envoi de la notification"),QStringLiteral("Impossible d'ouvrir le client e-mail configuré sur cet ordinateur."));
-                return;
-            }
-            QMessageBox::information(&messageDialog,QStringLiteral("Message prêt"),QStringLiteral("Le client e-mail s'est ouvert avec le destinataire et le message préremplis. Cliquez sur « Envoyer » dans votre application e-mail pour transmettre la notification."));
-            messageDialog.accept();
-        });
-        QObject::connect(closeMessageButton,&QPushButton::clicked,&messageDialog,&QDialog::reject);
-        messageDialog.exec();
+            QObject::connect(sendButton,&QPushButton::clicked,&messageDialog,[&]() {
+                QUrl url(QStringLiteral("mailto:")+localEmail);
+                QUrlQuery query;
+                query.addQueryItem(QStringLiteral("subject"),subject);
+                query.addQueryItem(QStringLiteral("body"),messageEdit->toPlainText());
+                url.setQuery(query);
+                if(!QDesktopServices::openUrl(url)) {
+                    QMessageBox::warning(&messageDialog,QStringLiteral("Envoi de la notification"),QStringLiteral("Impossible d'ouvrir le client e-mail configuré sur cet ordinateur."));
+                    return;
+                }
+                QMessageBox::information(&messageDialog,QStringLiteral("Message prêt"),QStringLiteral("Le client e-mail s'est ouvert avec le destinataire et le message préremplis. Cliquez sur « Envoyer » dans votre application e-mail pour transmettre la notification."));
+                messageDialog.accept();
+            });
+            QObject::connect(closeMessageButton,&QPushButton::clicked,&messageDialog,&QDialog::reject);
+            messageDialog.exec();
+        };
+        for (auto it = groups.cbegin(); it != groups.cend(); ++it)
+            preview(it.value(), it.key(), contactNames.value(it.key()));
     });
     QObject::connect(close,&QPushButton::clicked,&dialog,&QDialog::accept);
     dialog.exec();
@@ -914,7 +964,7 @@ void showSmartReplenishmentDialog(QWidget *parent, const QVector<StockRecord> &i
             const int order=qMax(0,target-item.quantity);
             const int row=table->rowCount(); table->insertRow(row);
             auto *check=new QTableWidgetItem; check->setFlags((check->flags()|Qt::ItemIsUserCheckable)&~Qt::ItemIsEditable); check->setCheckState(order>0?Qt::Checked:Qt::Unchecked); check->setData(Qt::UserRole,item.idArticle); table->setItem(row,0,check);
-            auto *article=new QTableWidgetItem(item.article+" — "+item.lot); article->setData(Qt::UserRole,item.idArticle); article->setFlags(article->flags()&~Qt::ItemIsEditable); table->setItem(row,1,article);
+            auto *article=new QTableWidgetItem(item.movementLabel()); article->setData(Qt::UserRole,item.idArticle); article->setFlags(article->flags()&~Qt::ItemIsEditable); table->setItem(row,1,article);
             QStringList rest={QString::number(item.quantity)+" "+item.unit,QString::number(perDay,'f',2),QString::number(lead)+" j",QString::number(safety),QString::number(order)};
             for(int c=0;c<rest.size();++c) { auto *cell=new QTableWidgetItem(rest.at(c)); if(c<rest.size()-1) cell->setFlags(cell->flags()&~Qt::ItemIsEditable); table->setItem(row,c+2,cell); }
         }
@@ -961,10 +1011,10 @@ void showSmartReplenishmentDialog(QWidget *parent, const QVector<StockRecord> &i
         QString outputPath=path; if(!outputPath.endsWith(".pdf",Qt::CaseInsensitive)) outputPath+=".pdf";
         QString html=QStringLiteral("<html><head><meta charset='utf-8'><style>body{font-family:Arial;color:#263B42;font-size:10pt}h1{color:#225A64;font-size:20pt} .banner{background:#397F8D;color:#fff;padding:12px}table{width:100%;border-collapse:collapse;margin-top:20px}th{background:#397F8D;color:white;padding:8px;text-align:left}td{border:1px solid #D8E9EC;padding:8px}tr:nth-child(even){background:#F3F8F9}.muted{color:#71878D}</style></head><body>");
         html+=QStringLiteral("<div class='banner'><h1 style='color:white'>ANIWORLD — BON DE COMMANDE</h1></div><p><b>Fournisseur :</b> %1<br><b>E-mail :</b> %2<br><b>Date :</b> %3<br><b>Référence :</b> BC-%4</p>").arg(supplierName.toHtmlEscaped(),supplierEmail.toHtmlEscaped(),QDate::currentDate().toString("dd/MM/yyyy"),QDateTime::currentDateTime().toString("yyyyMMdd-hhmm"));
-        html+=QStringLiteral("<table><thead><tr><th>Article</th><th>Lot</th><th>Unité</th><th>Quantité commandée</th></tr></thead><tbody>");
+        html+=QStringLiteral("<table><thead><tr><th>Référence</th><th>Désignation</th><th>Lot</th><th>Local / service</th><th>Unité</th><th>Quantité commandée</th></tr></thead><tbody>");
         for(const PurchaseOrderLine &line:orderLines) {
-            html+=QStringLiteral("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td></tr>")
-                .arg(line.product.article.toHtmlEscaped(),line.product.lot.toHtmlEscaped(),line.product.unit.toHtmlEscaped(),QString::number(line.quantity));
+            html+=QStringLiteral("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td></tr>")
+                .arg(line.product.article.toHtmlEscaped(),line.product.nomArticle.toHtmlEscaped(),line.product.lot.toHtmlEscaped(),line.product.locationLabel().toHtmlEscaped(),line.product.unit.toHtmlEscaped(),QString::number(line.quantity));
         }
         html+=QStringLiteral("</tbody></table><p class='muted'>Merci de confirmer la disponibilité et la date de livraison avant expédition.</p><p><b>Total unités demandées :</b> %1</p>").arg(QString::number(totalUnits));
         // Structured PDF payload used by the invoice-import screen. Values are Base64
@@ -995,7 +1045,31 @@ void showSmartReplenishmentDialog(QWidget *parent, const QVector<StockRecord> &i
 }
 } // namespace
 
-bool InventoryFeatures::showPurchases(QWidget *parent, const QVector<StockRecord> &items)
+QVector<InventoryFeatures::Alert> InventoryFeatures::activeAlerts(const QVector<StockRecord> &items)
+{
+    QVector<Alert> alerts;
+    const QDate today=QDate::currentDate();
+    for(const StockRecord &item:items) {
+        // A stock alert remains active only while the quantity is at/below
+        // the configured minimum. Once replenished above it, the alert clears.
+        if(item.quantity<=item.threshold) {
+            const QString kind=item.quantity<=0?QStringLiteral("Rupture de stock"):QStringLiteral("Seuil minimum atteint");
+            alerts.append({item,kind,QString("Disponible : %1 %2 ; seuil minimum : %3").arg(item.quantity).arg(item.unit).arg(item.threshold)});
+        }
+        // Expiry alerts are useful only for lots that still have available stock.
+        if(item.quantity>0 && item.expiry.isValid() && item.expiry<=today.addDays(30)) {
+            const int days=today.daysTo(item.expiry);
+            const QString kind=days<0?QStringLiteral("Périmé"):days==0?QStringLiteral("Péremption aujourd'hui"):QStringLiteral("Péremption proche");
+            const QString details=days<0?QString("Périmé depuis %1 jour(s), date : %2").arg(-days).arg(item.expiry.toString("dd/MM/yyyy")):
+                QString("Échéance dans %1 jour(s), date : %2").arg(days).arg(item.expiry.toString("dd/MM/yyyy"));
+            alerts.append({item,kind,details});
+        }
+    }
+    return alerts;
+}
+
+
+bool InventoryFeatures::showPurchases(QWidget *parent, const QVector<StockRecord> &items, const QVector<StockLocation> &rooms)
 {
     bool stockChanged=false;
     QDialog dialog(parent); dialog.setObjectName("stockPurchasesDialog"); dialog.setWindowTitle("Factures d'achat et fournisseurs"); dialog.setMinimumWidth(520); applyFeatureDialogStyle(dialog);
@@ -1003,7 +1077,7 @@ bool InventoryFeatures::showPurchases(QWidget *parent, const QVector<StockRecord
     auto *sub=new QLabel("Importez une facture PDF, contrôlez les lignes extraites, puis suivez l'historique et l'évolution des prix d'achat."); sub->setWordWrap(true); sub->setStyleSheet(QStringLiteral("color:%1;").arg(kMuted)); root->addWidget(sub);
     auto *import=featureButton("⇧ Importer une facture PDF",true); auto *history=featureButton("▤ Historique des achats / prix"); auto *suppliersButton=featureButton("♙ Gérer les fournisseurs"); auto *close=featureButton("Fermer");
     root->addSpacing(10); root->addWidget(import); root->addWidget(history); root->addWidget(suppliersButton); root->addWidget(close);
-    QObject::connect(import,&QPushButton::clicked,&dialog,[&]() { dialog.accept(); stockChanged=importInvoice(parent,items); });
+    QObject::connect(import,&QPushButton::clicked,&dialog,[&]() { dialog.accept(); stockChanged=importInvoice(parent,items,rooms); });
     QObject::connect(history,&QPushButton::clicked,&dialog,[&]() { dialog.accept(); showPurchaseHistory(parent); });
     QObject::connect(suppliersButton,&QPushButton::clicked,&dialog,[&]() { dialog.accept(); showSupplierManager(parent); });
     QObject::connect(close,&QPushButton::clicked,&dialog,&QDialog::accept);

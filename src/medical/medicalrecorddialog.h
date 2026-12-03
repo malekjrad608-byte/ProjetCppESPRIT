@@ -62,6 +62,7 @@ public:
     bool rdvPlanifie() const;
     QDateTime rdvDate() const;
     QString telephone() const;
+    QString email() const;
     // Rappel vaccinal saisi directement dans le dossier (enregistré dans les Rappels vaccinaux)
     bool vaccinPlanifie() const;
     QDate dateVaccin() const;
@@ -109,6 +110,7 @@ private:
     QCheckBox *m_chkRdv = nullptr;
     QDateTimeEdit *m_dateRdv = nullptr;
     QLineEdit *m_editPhone = nullptr;
+    QLineEdit *m_editEmail = nullptr;
     QCheckBox *m_chkVacc = nullptr;
     QDateEdit *m_dateVacc = nullptr;
     QDateEdit *m_dateRappelVacc = nullptr;
@@ -139,6 +141,7 @@ private:
     // Données
     QString m_recordId;                          // vide = nouveau dossier (généré par la fenêtre principale)
     bool m_editing = false;
+    QStringList m_traitementsAuto;   // derniers traitements cochés automatiquement (ne jamais écraser un choix manuel)
     QDate m_dateFixe = QDate::currentDate();   // jour de consultation imposé (aujourd'hui, ou la date du dossier modifié)
     QMap<QString, QStringList> m_races;
     QMap<QString, MedicalRecord> m_animalsByRef; // dernier dossier connu de chaque animal

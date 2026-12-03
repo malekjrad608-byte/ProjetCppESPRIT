@@ -1,3 +1,6 @@
+#include "../database/oracleconnection.h"
+#include <QSqlQuery>
+#include <QSqlError>
 #include "stock.h"
 #include <limits>
 
@@ -58,4 +61,34 @@ bool Stock::receptionner(const QVector<Reception> &lines,QVector<int> *ids,QStri
     if(!afficher(&rows,&revision,error))return false;
     for(const auto &line:lines)for(const auto &r:rows)if(r.article==line.reference.trimmed()){ids->append(r.idArticle);break;}
     return true;
+}
+
+
+bool Stock::locations(QVector<StockLocation> *rooms, QString *error) {
+    QSqlQuery query(OracleConnection::database());
+    if (!query.prepare("SELECT l.id_local,l.nom_local,l.type,l.etage,s.ref_service,"
+                    " e.prenom || ' ' || e.nom,e.courriel FROM local l "
+                    "LEFT JOIN service s ON s.id_serv=l.id_serv "
+                    "LEFT JOIN (SELECT id_serv,prenom,nom,courriel,ROW_NUMBER() OVER "
+                    "(PARTITION BY id_serv ORDER BY id_emp) AS rn FROM employer "
+                    "WHERE TRIM(courriel) IS NOT NULL) e ON e.id_serv=l.id_serv AND e.rn=1 "
+                    "ORDER BY l.nom_local,l.id_local") || !query.exec()) {
+        *error = query.lastError().text();
+        return false;
+    }
+    rooms->clear();
+    while (query.next())
+        rooms->append({query.value(0).toInt(), query.value(1).toString(), query.value(2).toString(),
+                       query.value(3).toInt(), query.value(4).toString(), query.value(5).toString().trimmed(),
+                       query.value(6).toString().trimmed()});
+    return true;
+}
+
+QString Stock::nextReference(const QVector<StockRecord> &items, const QSet<QString> &reserved) {
+    QSet<QString> used = reserved;
+    for (const auto &item : items) used.insert(item.article);
+    for (int n = 1; ; ++n) {
+        const QString ref = QStringLiteral("REF-%1").arg(n, 3, 10, QChar('0'));
+        if (!used.contains(ref)) return ref;
+    }
 }

@@ -1,5 +1,5 @@
 #include "appointmentdialog.h"
-#include "smsservice.h"
+#include "emailservice.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -18,14 +18,14 @@ AppointmentDialog::AppointmentDialog(const QVector<MedicalRecord> &records, QWid
     setWindowTitle("Rendez-vous");
     resize(1100, 560);
 
-    m_sms = new SmsService(this);
-    connect(m_sms, &SmsService::finished, this,
+    m_sms = new EmailService(this);
+    connect(m_sms, &EmailService::finished, this,
             [this](const QString &ref, bool ok, bool simulated, const QString &info) {
         // ref = "RDV|<id>|R" (rappel) ou "RDV|<id>|M" (manqué)
         const QStringList p = ref.split('|');
         if (p.size() == 3 && ok && !simulated)
             RdvManager::marquerSms(p[1], p[2] == "M", QDate::currentDate());
-        m_status->setText(ok ? (simulated ? info : QString("SMS envoyé.")) : "Échec : " + info);
+        m_status->setText(ok ? (simulated ? info : QString::fromUtf8("E-mail envoyé.")) : "Échec : " + info);
         reload();
     });
 
@@ -36,15 +36,15 @@ AppointmentDialog::AppointmentDialog(const QVector<MedicalRecord> &records, QWid
     auto *title = new QLabel("Rendez-vous des animaux");
     title->setObjectName("statisticsTitle");
     root->addWidget(title);
-    auto *sub = new QLabel("Rappel SMS automatique la veille du rendez-vous, et SMS « rendez-vous manqué » le lendemain "
-                           "si l'animal n'est pas venu (un seul SMS de chaque type).");
+    auto *sub = new QLabel("Rappel par e-mail automatique la veille du rendez-vous, et e-mail « rendez-vous manqué » le lendemain "
+                           "si l'animal n'est pas venu (un seul e-mail de chaque type).");
     sub->setObjectName("statisticsSubtitle");
     sub->setWordWrap(true);
     root->addWidget(sub);
 
     m_table = new QTableWidget(0, CCount);
     m_table->setObjectName("statisticsTable");
-    m_table->setHorizontalHeaderLabels({"Animal", "Propriétaire", "Téléphone", "Date et heure", "Motif", "Statut", "SMS"});
+    m_table->setHorizontalHeaderLabels({"Animal", "Propriétaire", "E-mail", "Date et heure", "Motif", "Statut", "Envoi"});
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -69,7 +69,7 @@ AppointmentDialog::AppointmentDialog(const QVector<MedicalRecord> &records, QWid
     buttons->addStretch();
     auto *btnClose = new QPushButton("Fermer");
     btnClose->setObjectName("outlineButton");
-    auto *btnSend = new QPushButton(QString::fromUtf8("📩  Envoyer SMS"));
+    auto *btnSend = new QPushButton(QString::fromUtf8("📩  Envoyer l'e-mail"));
     btnSend->setObjectName("primaryButton");
     buttons->addWidget(btnClose);
     buttons->addWidget(btnSend);
@@ -96,8 +96,8 @@ void AppointmentDialog::reload()
     for (int i = 0; i < m_rows.size(); ++i) {
         const RendezVous &r = m_rows[i];
         QString sms = "Pas encore";
-        if (SmsService::normalizePhone(r.telephone).isEmpty())
-            sms = "Téléphone manquant / invalide";
+        if (EmailService::normalizeEmail(r.email).isEmpty())
+            sms = "E-mail manquant / invalide";
         else if (r.statut == "Manqué")
             sms = r.smsManque.isValid() ? "« Manqué » envoyé le " + fr.toString(r.smsManque, "dd/MM/yyyy") : "« Manqué » à envoyer";
         else
@@ -105,7 +105,7 @@ void AppointmentDialog::reload()
 
         m_table->setItem(i, CAnimal, new QTableWidgetItem(QString("%1 (%2)").arg(r.nomAnimal, r.idAnimal)));
         m_table->setItem(i, CProprio, new QTableWidgetItem(r.proprietaire));
-        m_table->setItem(i, CTel, new QTableWidgetItem(r.telephone));
+        m_table->setItem(i, CTel, new QTableWidgetItem(r.email));
         m_table->setItem(i, CDate, new QTableWidgetItem(fr.toString(r.dateRdv, "dd/MM/yyyy HH:mm")));
         m_table->setItem(i, CMotif, new QTableWidgetItem(r.motif));
         auto *st = new QTableWidgetItem(r.statut);
@@ -127,12 +127,12 @@ void AppointmentDialog::onSendSelected()
 {
     const int row = currentRow();
     if (row < 0) {
-        QMessageBox::information(this, "SMS", "Sélectionnez d'abord un rendez-vous.");
+        QMessageBox::information(this, "E-mail", "Sélectionnez d'abord un rendez-vous.");
         return;
     }
     const RendezVous &r = m_rows[row];
     const bool manque = r.statut == "Manqué";
-    m_sms->send(r.telephone, manque ? SmsService::composeRdvManque(r) : SmsService::composeRdvRappel(r),
+    m_sms->send(r.email, manque ? EmailService::composeRdvManque(r) : EmailService::composeRdvRappel(r),
                 QString("RDV|%1|%2").arg(r.idRdv, manque ? "M" : "R"));
 }
 

@@ -9,7 +9,7 @@
 class QTableWidget;
 class QTextBrowser;
 class QLabel;
-class SmsService;
+class EmailService;
 
 // Veille sanitaire : liste des alertes (récidives, foyers possibles) avec conseils
 // et envoi d'un SMS de prévention aux propriétaires concernés.
@@ -29,7 +29,7 @@ private:
     QTableWidget *m_table;
     QTextBrowser *m_details;
     QLabel *m_status;
-    SmsService *m_sms;
+    EmailService *m_sms;
     int m_smsOk = 0, m_smsFail = 0, m_smsPending = 0;
     QString m_smsError;
 };

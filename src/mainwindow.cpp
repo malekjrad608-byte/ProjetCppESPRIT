@@ -1,3 +1,4 @@
+#include "models/service.h"
 #include "arduino/arduinousbbadge.h"
 #include "locaux/pagelocaux.h"
 #include "locaux/localrepository.h"
@@ -167,6 +168,21 @@ MainWindow::MainWindow(bool demo,QWidget *parent):QMainWindow(parent),m_demo(dem
     const QString dbPath=DatabaseManager::instance().storagePath();
     const QString locauxPath=(demo || dbPath.isEmpty() || dbPath==":memory:")?":memory:":QFileInfo(dbPath).absolutePath()+"/locaux_v2.json";
     auto *locauxRepo=new LocalRepository(this,DatabaseManager::instance().isOracle()?"oracle:":locauxPath);
+    if (!DatabaseManager::instance().isOracle()) {
+        auto syncStockLocations = [this, locauxRepo] {
+            QVector<StockLocation> rooms;
+            QString error;
+            QHash<int, QString> references;
+            for (const auto &service : Service::afficherListe(&error))
+                references.insert(service.getId(), service.getReference());
+            for (const auto &local : locauxRepo->all())
+                rooms.append({local.id, local.name, local.type, local.floor,
+                              references.value(local.serviceId), {}, {}});
+            m_stock->setLocations(rooms);
+        };
+        connect(locauxRepo, &LocalRepository::changed, this, syncStockLocations);
+        syncStockLocations();
+    }
     m_locaux=new PageLocaux(locauxRepo); m_locaux->setProperty("storagePath",DatabaseManager::instance().isOracle()?"Oracle XE / XEPDB1 · locaux":locauxPath); m_stack->addWidget(m_locaux);
     m_medical=new MedicalWidget(demo); m_stack->addWidget(m_medical);
     topLayout->insertWidget(topLayout->indexOf(mode)+1,m_medical->fileMenuButton(),0,Qt::AlignVCenter);
@@ -208,6 +224,7 @@ void MainWindow::setSignedInUser(const QString &username) {
 void MainWindow::setSession(const QString &username,Accounts::Role role) {
     qApp->setProperty("sessionUsername",username);
     m_username=username.trimmed(); m_role=role;
+    m_stock->setAlertNotificationsEnabled(Accounts::allows(role, 2));
     setSignedInUser(m_username);
     m_sessionUser->setToolTip(m_username+" · "+Accounts::label(role));
     m_passwordButton->setVisible(role!=Accounts::Role::None);

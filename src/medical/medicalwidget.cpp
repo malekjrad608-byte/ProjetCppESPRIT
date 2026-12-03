@@ -1,6 +1,10 @@
 #include "../database/oracleconnection.h"
 #include <QStatusBar>
 #include "medicalwidget.h"
+#include "smsappointmentdialog.h"
+#include "smsreminderdialog.h"
+#include "smshealthwatchdialog.h"
+
 #include "../ui/motion.h"
 #include "../forms/ui_integrated_pages.h"
 #include "recordcard.h"
@@ -10,7 +14,9 @@
 #include "medicalrecord.h"
 #include "statscurvewidget.h"
 #include "reminderdialog.h"
-#include "smsservice.h"
+#include "emailservice.h"
+#include "coldchain.h"
+#include "coldchaindialog.h"
 #include "vaccination.h"
 #include "rappelsdb.h"
 #include <QTabWidget>
@@ -24,6 +30,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QProgressBar>
+#include <QColor>
 #include <QFont>
 #include <QHeaderView>
 #include <QTableWidget>
@@ -143,8 +150,17 @@ void MedicalWidget::setupUI()
     menu->addAction("Actualiser", this, &MedicalWidget::onRefreshClicked);
     menu->addAction("Exporter en CSV…", this, &MedicalWidget::onExportCsvClicked);
     menu->addAction("Fiche animal (PDF)…", this, &MedicalWidget::onExportPdfClicked);
+    auto *smsMenu = menu->addMenu("Notifications par SMS");
+    smsMenu->addAction("Rappels vaccinaux", this, [this] {
+        SmsReminderDialog(m_records, this).exec();
+        syncVaccinationStatus();
+        refreshView();
+    });
+    smsMenu->addAction("Rendez-vous", this, [this] { SmsAppointmentDialog(m_records, this).exec(); checkAppointments(); });
+    smsMenu->addAction("Veille sanitaire", this, [this] { SmsHealthWatchDialog(m_records, this).exec(); updateWatchButton(); });
     menu->addAction("Rendez-vous…", this, &MedicalWidget::onRdvClicked);
     menu->addAction("Veille sanitaire…", this, &MedicalWidget::onWatchClicked);
+    menu->addAction(QString::fromUtf8("Frigo vaccins (chaîne du froid)…"), this, &MedicalWidget::onColdChainClicked);
     menu->addSeparator();
     menu->addAction("Quitter", this, &QWidget::close);
     ui->btnFile->setText("Actions");
@@ -262,13 +278,22 @@ void MedicalWidget::setupUI()
     m_btnWatch->setCursor(Qt::PointingHandCursor);
     connect(m_btnWatch, &QPushButton::clicked, this, &MedicalWidget::onWatchClicked);
     m_btnWatch->show();
+    // Chaîne du froid des vaccins (Arduino) : température du frigo en direct
+    m_btnFrigo = new QPushButton(QString::fromUtf8("🧊  Frigo"), header);
+    m_btnFrigo->setObjectName("medicalFrigo");
+    m_btnFrigo->setCursor(Qt::PointingHandCursor);
+    m_btnFrigo->setToolTip(QString::fromUtf8("Chaîne du froid des vaccins (2-8 °C)"));
+    connect(m_btnFrigo, &QPushButton::clicked, this, &MedicalWidget::onColdChainClicked);
+    connect(ColdChain::instance(), &ColdChain::changed, this, &MedicalWidget::updateFrigoButton);
+    QTimer::singleShot(1500, this, []() { ColdChain::instance()->verifierOracle(); });   // table FRIGO_TEMPERATURE présente ?
+    m_btnFrigo->show();
     m_btnReminders->show();
     connect(m_btnReminders, &QPushButton::clicked, this, &MedicalWidget::onRemindersClicked);
     ui->btnStatsTop->show();
 
     // SMS : un SMS réellement envoyé est enregistré (date) pour ne pas relancer le propriétaire à chaque ouverture
-    m_sms = new SmsService(this);
-    connect(m_sms, &SmsService::finished, this, [this](const QString &ref, bool ok, bool simulated, const QString &) {
+    m_sms = new EmailService(this);
+    connect(m_sms, &EmailService::finished, this, [this](const QString &ref, bool ok, bool simulated, const QString &) {
         if (!ok || simulated)
             return;
         if (ref.startsWith("RDV|")) {          // "RDV|<id>|R" (rappel) ou "RDV|<id>|M" (manqué) : un seul SMS de chaque type
@@ -297,7 +322,7 @@ void MedicalWidget::loadStylesheet()
       for(const auto &p:QList<QPair<QString,QString>>{{"actionViewButton","medicalView"},{"actionEditButton","medicalEdit"},{"actionDeleteButton","medicalDelete"},{"actionToggleButton","medicalToggle"},{"btnReset","medicalReset"},{"topButton","medicalExport"}})css.replace("#"+p.first,"#"+p.second);
       css.replace("#btnStatsTop",":is(#medicalStatistics,#medicalReminders,#medicalWatch)");
       // Qt QSS has no :is selector; duplicate the identifier list instead.
-      css.replace(":is(#medicalStatistics,#medicalReminders,#medicalWatch)","#medicalStatistics, #medicalReminders, #medicalWatch");
+      css.replace(":is(#medicalStatistics,#medicalReminders,#medicalWatch)","#medicalStatistics, #medicalReminders, #medicalWatch, #medicalFrigo");
       setStyleSheet(css);
     }   // style limité à cette page (le style global reste celui d'ANIWORLD)
 }
@@ -497,17 +522,19 @@ void MedicalWidget::layoutUi()
         ui->btnFile->raise();
     }
 
-    // Veille / Rappels / Statistiques sit directly under Add.
+    // Frigo / Veille / Rappels / Statistiques sit directly under Add.
     const int actionGap = 10;
-    const int actionW = 132;
+    const int actionW = 118;
     const int actionY = 58, actionH = 38;
-    const int actionTotal = 3 * actionW + 2 * actionGap;
+    const int actionTotal = 4 * actionW + 3 * actionGap;
     const int actionX = pageW - actionTotal;
+    if (m_btnFrigo)
+        m_btnFrigo->setGeometry(actionX, actionY, actionW, actionH);
     if (m_btnWatch)
-        m_btnWatch->setGeometry(actionX, actionY, actionW, actionH);
+        m_btnWatch->setGeometry(actionX + actionW + actionGap, actionY, actionW, actionH);
     if (m_btnReminders)
-        m_btnReminders->setGeometry(actionX + actionW + actionGap, actionY, actionW, actionH);
-    ui->btnStatsTop->setGeometry(actionX + 2 * (actionW + actionGap), actionY, actionW, actionH);
+        m_btnReminders->setGeometry(actionX + 2 * (actionW + actionGap), actionY, actionW, actionH);
+    ui->btnStatsTop->setGeometry(actionX + 3 * (actionW + actionGap), actionY, actionW, actionH);
 
     // The reference screen has no summary chips; keep the toolbar compact.
     ui->chipTotal->hide();
@@ -787,22 +814,6 @@ void MedicalWidget::onCardClicked(const QString &recordId)
 
 void MedicalWidget::onShowStatisticsClicked()
 {
-    QMap<QString, QPair<int, QPair<int, int>>> bySpecies;
-    int upToDate = 0, toRenew = 0;
-    for (const auto &r : m_records) {
-        auto &entry = bySpecies[r.getEspece()];
-        ++entry.first;
-        if (r.getStatutVaccination() == "À jour") {
-            ++upToDate;
-            ++entry.second.first;
-        } else {
-            ++toRenew;
-            ++entry.second.second;
-        }
-    }
-    const int total = m_records.size();
-    const int percent = total ? qRound(100.0 * upToDate / total) : 0;
-
     // Dedicated statistics window styled like the Employés statistics window.
     // It only reads m_records; no medical-record behavior is changed.
     QDialog dialog(this);
@@ -820,7 +831,7 @@ void MedicalWidget::onShowStatisticsClicked()
     titleBox->setSpacing(5);
     auto *title = new QLabel("Statistiques des dossiers médicaux");
     title->setObjectName("statisticsTitle");
-    auto *subtitle = new QLabel("Suivi des dossiers, espèces et vaccinations");
+    auto *subtitle = new QLabel("?volution des diagnostics");
     subtitle->setObjectName("statisticsSubtitle");
     titleBox->addWidget(title);
     titleBox->addWidget(subtitle);
@@ -834,6 +845,29 @@ void MedicalWidget::onShowStatisticsClicked()
     heading->addWidget(logo);
     root->addLayout(heading);
 
+    auto *tabs = new QTabWidget;
+    tabs->setObjectName("statisticsTabs");
+    QMap<QString, QPair<int, QPair<int, int>>> bySpecies;
+    int upToDate = 0, toRenew = 0;
+    for (const auto &r : m_records) {
+        auto &entry = bySpecies[r.getEspece()];
+        ++entry.first;
+        if (r.getStatutVaccination() == "À jour") {
+            ++upToDate;
+            ++entry.second.first;
+        } else {
+            ++toRenew;
+            ++entry.second.second;
+        }
+    }
+    const int total = m_records.size();
+    const int percent = total ? qRound(100.0 * upToDate / total) : 0;
+    auto *sectionTitle = new QLabel("Répartition et état des dossiers");
+    sectionTitle->setObjectName("statisticsSectionTitle");
+    auto *pageVacc = new QWidget;
+    auto *vLay = new QVBoxLayout(pageVacc);
+    vLay->setContentsMargins(0, 12, 0, 0);
+    vLay->setSpacing(10);
     auto *metrics = new QHBoxLayout;
     metrics->setSpacing(14);
     auto addMetric = [&](const QString &caption, const QString &value, const QString &tone, const QString &iconText) {
@@ -861,16 +895,8 @@ void MedicalWidget::onShowStatisticsClicked()
     addMetric("Vaccins à jour", QString::number(upToDate), "green", "✓");
     addMetric("À renouveler", QString::number(toRenew), "red", "×");
     addMetric("Taux à jour", QString("%1 %").arg(percent), "orange", "↗");
-    root->addLayout(metrics);
+    vLay->addLayout(metrics);
 
-    auto *sectionTitle = new QLabel("Répartition et état des dossiers");
-    sectionTitle->setObjectName("statisticsSectionTitle");
-    auto *tabs = new QTabWidget;
-    tabs->setObjectName("statisticsTabs");
-    auto *pageVacc = new QWidget;
-    auto *vLay = new QVBoxLayout(pageVacc);
-    vLay->setContentsMargins(0, 12, 0, 0);
-    vLay->setSpacing(10);
     vLay->addWidget(sectionTitle);
 
     auto *table = new QTableWidget;
@@ -935,16 +961,15 @@ void MedicalWidget::onShowStatisticsClicked()
     dLay->setSpacing(10);
 
     auto *diagTop = new QHBoxLayout;
-    auto *diagTitle = new QLabel("Évolution des diagnostics");
+    auto *diagTitle = new QLabel("Courbes des diagnostics");
     diagTitle->setObjectName("statisticsSectionTitle");
-    auto *diagCombo = new QComboBox;
-    diagCombo->setMinimumWidth(260);
-    diagCombo->addItem("Tous les diagnostics");
-    for (const auto &p : diagSorted)
-        diagCombo->addItem(p.second);
     diagTop->addWidget(diagTitle);
     diagTop->addStretch();
-    diagTop->addWidget(diagCombo);
+    auto *diagnosticFilter = new QComboBox;
+    diagnosticFilter->setObjectName("medicalDiagnosticFilter");
+    diagnosticFilter->addItem("Tous les diagnostics");
+    for (const auto &entry : diagSorted) diagnosticFilter->addItem(entry.second);
+    diagTop->addWidget(diagnosticFilter);
     dLay->addLayout(diagTop);
 
     auto *diagRow = new QHBoxLayout;
@@ -964,8 +989,12 @@ void MedicalWidget::onShowStatisticsClicked()
     diagTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     diagTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     diagTable->setFixedWidth(280);
+    const QVector<QColor> diagnosticColors = { QColor("#1E5A68"), QColor("#D46A45"), QColor("#6D8F3D"), QColor("#8056A1"),
+        QColor("#D39A22"), QColor("#3979B8"), QColor("#C24E76"), QColor("#3A9B8F"), QColor("#7A6B58"), QColor("#5966B3"), QColor("#A34D2C"), QColor("#718C9B") };
     for (int i = 0; i < diagSorted.size(); ++i) {
-        diagTable->setItem(i, 0, new QTableWidgetItem(diagSorted[i].second));
+        auto *name = new QTableWidgetItem(diagSorted[i].second);
+        name->setForeground(diagnosticColors[i % diagnosticColors.size()]);
+        diagTable->setItem(i, 0, name);
         auto *n = new QTableWidgetItem(QString::number(diagSorted[i].first));
         n->setTextAlignment(Qt::AlignCenter);
         diagTable->setItem(i, 1, n);
@@ -974,9 +1003,8 @@ void MedicalWidget::onShowStatisticsClicked()
     diagRow->addWidget(diagTable);
     dLay->addLayout(diagRow, 1);
 
-    // Recalcule la courbe selon le diagnostic choisi (ou tous)
-    auto refreshCurve = [=]() {
-        const QString sel = diagCombo->currentIndex() > 0 ? diagCombo->currentText().toLower() : QString();
+    // Trace toutes les courbes de diagnostic simultanément.
+    {
         QDate firstM, lastM = QDate(QDate::currentDate().year(), QDate::currentDate().month(), 1);
         for (const auto &r : records) {
             const QDate d = r.getDateConsultation();
@@ -989,41 +1017,40 @@ void MedicalWidget::onShowStatisticsClicked()
         QDate startM = lastM.addMonths(-5);
         if (firstM.isValid() && firstM < startM) startM = qMax(firstM, lastM.addMonths(-11));
 
-        QMap<QDate, int> perMonth;
-        for (const auto &r : records) {
-            const QDate d = r.getDateConsultation();
-            if (!d.isValid()) continue;
-            if (!sel.isEmpty() && r.getDiagnostic().trimmed().toLower() != sel) continue;
-            perMonth[QDate(d.year(), d.month(), 1)]++;
-        }
         QStringList labels;
-        QVector<int> values;
         for (QDate m = startM; m <= lastM; m = m.addMonths(1)) {
             labels << m.toString("MM/yy");
-            values << perMonth.value(m, 0);
         }
-        curve->setData(labels, values,
-                       sel.isEmpty() ? QString("Nombre de consultations par mois")
-                                     : QString("Nombre de cas par mois : %1").arg(diagCombo->currentText()));
-    };
-    connect(diagCombo, &QComboBox::currentIndexChanged, &dialog, refreshCurve);
-    connect(diagTable, &QTableWidget::cellClicked, &dialog, [diagCombo](int row, int) {
-        diagCombo->setCurrentIndex(row + 1);
-    });
-    refreshCurve();
+        QStringList names;
+        QVector<QVector<int>> series;
+        for (const auto &diagnostic : diagSorted) {
+            names << diagnostic.second;
+            QVector<int> values(labels.size(), 0);
+            for (const auto &r : records) {
+                if (r.getDiagnostic().trimmed().compare(diagnostic.second, Qt::CaseInsensitive) != 0) continue;
+                const QDate d = r.getDateConsultation();
+                if (!d.isValid()) continue;
+                const int monthIndex = (QDate(d.year(), d.month(), 1).year() - startM.year()) * 12
+                                     + QDate(d.year(), d.month(), 1).month() - startM.month();
+                if (monthIndex >= 0 && monthIndex < values.size()) ++values[monthIndex];
+            }
+            series << values;
+        }
+        const auto display = [curve, labels, names, series](int index) {
+            if (index > 0 && index <= series.size())
+                curve->setData(labels, series.at(index - 1), names.at(index - 1));
+            else
+                curve->setSeriesData(labels, names, series, "Nombre de cas par mois — tous les diagnostics");
+        };
+        connect(diagnosticFilter, &QComboBox::currentIndexChanged, curve, display);
+        connect(diagTable, &QTableWidget::cellClicked, diagnosticFilter,
+                [diagnosticFilter](int row, int) { diagnosticFilter->setCurrentIndex(row + 1); });
+        display(0);
+    }
 
     tabs->addTab(pageDiag, "Diagnostics");
+    tabs->setCurrentWidget(pageDiag);
     root->addWidget(tabs, 1);
-
-    auto *summary = new QFrame;
-    summary->setObjectName("statisticsSummary");
-    auto *summaryLayout = new QHBoxLayout(summary);
-    summaryLayout->setContentsMargins(18, 12, 18, 12);
-    auto *summaryText = new QLabel(QString("Dossiers : %1    •    Vaccins à jour : %2    •    À renouveler : %3    •    Taux : %4 %")
-                                      .arg(total).arg(upToDate).arg(toRenew).arg(percent));
-    summaryText->setObjectName("statisticsSummaryText");
-    summaryLayout->addWidget(summaryText);
-    root->addWidget(summary);
 
     auto *actions = new QHBoxLayout;
     actions->addStretch();
@@ -1078,7 +1105,7 @@ void MedicalWidget::applyRdv(const MedicalRecordDialog &dialog, const MedicalRec
         return;
     }
     // rien à changer : on garde le rendez-vous (et ses SMS déjà envoyés)
-    if (had && current.dateRdv == dialog.rdvDate() && current.telephone == dialog.telephone())
+    if (had && current.dateRdv == dialog.rdvDate() && current.email == dialog.email())
         return;
 
     RendezVous r;
@@ -1086,6 +1113,7 @@ void MedicalWidget::applyRdv(const MedicalRecordDialog &dialog, const MedicalRec
     r.nomAnimal = record.getNomAnimal();
     r.proprietaire = record.getProprietaire();
     r.telephone = dialog.telephone();
+    r.email = dialog.email();
     r.motif = record.getMotif().left(200);
     r.dateRdv = dialog.rdvDate();
     if (!RdvManager::planifier(r, m_records))
@@ -1100,8 +1128,16 @@ void MedicalWidget::updateRdvButton(int pending)
 }
 
 void MedicalWidget::checkAppointments() {
- // Les rappels sont calcules automatiquement. L'envoi reste une action explicite dans le dialogue.
- updateRdvButton(RdvManager::aEnvoyer(m_records).size());
+ const auto actions = RdvManager::aEnvoyer(m_records);
+ updateRdvButton(actions.size());
+ if (!isVisible() || !ReminderDialog::autoSendEnabled() || !m_sms->isConfigured()) return;
+ ReminderDialog::envoyerAutomatiquement(m_records, m_sms);
+ for (const auto &action : actions) {
+     if (EmailService::normalizeEmail(action.rdv.email).isEmpty()) continue;
+     m_sms->send(action.rdv.email,
+                 action.manque ? EmailService::composeRdvManque(action.rdv) : EmailService::composeRdvRappel(action.rdv),
+                 QString("RDV|%1|%2").arg(action.rdv.idRdv, action.manque ? "M" : "R"));
+ }
 }
 
 void MedicalWidget::onRdvClicked()
@@ -1159,6 +1195,29 @@ void MedicalWidget::checkHealthWatch(bool popup)
         onWatchClicked();                              // nouvelle alerte : la fenêtre s'ouvre toute seule
 }
 
+// ---------------------------------------------------------------- Chaîne du froid
+void MedicalWidget::updateFrigoButton()
+{
+    if (!m_btnFrigo)
+        return;
+    ColdChain *cc = ColdChain::instance();
+    if (cc->etat() == ColdChain::Inconnu) {
+        m_btnFrigo->setText(QString::fromUtf8("🧊  Frigo"));
+        m_btnFrigo->setStyleSheet(QString());
+        return;
+    }
+    m_btnFrigo->setText(QString::fromUtf8("🧊  %1 °C").arg(QLocale(QLocale::French).toString(cc->temperature(), 'f', 1)));
+    m_btnFrigo->setStyleSheet(cc->horsPlage() ? "color:#C45458; font-weight:800;" : "color:#2E8B57; font-weight:800;");
+    m_btnFrigo->setToolTip(cc->horsPlage() ? cc->messageAlerte() : cc->badge());
+}
+
+void MedicalWidget::onColdChainClicked()
+{
+    ColdChainDialog dialog(this);
+    dialog.exec();
+    updateFrigoButton();
+}
+
 void MedicalWidget::onWatchClicked()
 {
     HealthWatchDialog dialog(m_records, this);
@@ -1193,6 +1252,7 @@ void MedicalWidget::applyVaccin(const MedicalRecordDialog &dialog, const Medical
     v.espece = record.getEspece();
     v.proprietaire = record.getProprietaire();
     v.telephone = dialog.telephone();
+    v.email = dialog.email();
     v.nomVaccin = dialog.nomVaccin();
     v.dateVaccin = dialog.dateVaccin();
     v.dateRappel = dialog.dateRappelVaccin();
@@ -1206,4 +1266,3 @@ void MedicalWidget::applyVaccin(const MedicalRecordDialog &dialog, const Medical
         QString("Rappel enregistré pour %1 : %2, prochain rappel le %3.")
             .arg(record.getNomAnimal(), v.nomVaccin, v.dateRappel.toString("dd/MM/yyyy")));
 }
-

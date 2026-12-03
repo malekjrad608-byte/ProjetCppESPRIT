@@ -1,5 +1,6 @@
 #pragma once
 #include "stockrecord.h"
+#include <QSet>
 
 // === MODULE STOCK : classe metier, partage la connexion du projet ===
 class Stock {
@@ -32,6 +33,8 @@ public:
     bool supprimer(int id);
     bool modifier();
     static bool enregistrer(const QVector<StockRecord> &rows,qint64 *revision,QString *error);
+    static QString nextReference(const QVector<StockRecord> &items, const QSet<QString> &reserved = {});
+    static bool locations(QVector<StockLocation> *rooms, QString *error);
     struct Reception { QString reference,nom,lot,type; int quantite=0,localId=0; QDate echeance; };
     // All lines are saved in one transaction; existing article/lot/local must agree.
     static bool receptionner(const QVector<Reception> &lines,QVector<int> *ids,QString *error);

@@ -27,6 +27,7 @@
 #include <QDateTimeEdit>
 #include <QScopeGuard>
 #include <QRegularExpression>
+#include "emailservice.h"
 #include "smsservice.h"
 #include <algorithm>
 
@@ -463,22 +464,43 @@ void MedicalRecordDialog::setupUI()
         medicalGrid->addWidget(f, 6, 2, 1, 2);
     }
 
-    medicalGrid->addWidget(new QLabel("Téléphone propriétaire:"), 7, 0);
+    medicalGrid->addWidget(new QLabel("Téléphone propriétaire:"), 8, 0);
     m_editPhone = new QLineEdit();
     m_editPhone->setPlaceholderText("Ex : 20 123 456");
+
     {
         auto *f = vf(m_editPhone, [this]() -> VF::Result {
             const QString t = m_editPhone->text().trimmed();
             if (t.isEmpty())
-                return m_chkRdv->isChecked()
-                           ? VF::invalid("Téléphone obligatoire pour envoyer le rappel SMS du rendez-vous")
-                           : VF::neutral();                            // facultatif sans rendez-vous
+                return VF::neutral();
             if (t.size() > 20)
                 return VF::invalid("Maximum 20 caractères");
             if (SmsService::normalizePhone(t).isEmpty())
                 return VF::invalid("Téléphone invalide (8 chiffres, ou +216 suivi de 8 chiffres)");
             return VF::valid();
         }, false);
+        f->watch(m_editPhone, &QLineEdit::textChanged);
+        f->watch(m_chkRdv, &QCheckBox::toggled);
+        medicalGrid->addWidget(f, 8, 1, 1, 3);
+    }
+
+    medicalGrid->addWidget(new QLabel("E-mail propriétaire:"), 7, 0);
+    m_editEmail = new QLineEdit();
+    m_editEmail->setPlaceholderText("Ex : nom@gmail.com (enregistré avec le rendez-vous)");
+    {
+        auto *f = vf(m_editEmail, [this]() -> VF::Result {
+            const QString t = m_editEmail->text().trimmed();
+            if (t.isEmpty())
+                return m_chkRdv->isChecked() && telephone().isEmpty()
+                           ? VF::invalid("Renseignez un e-mail ou un téléphone pour le rappel")
+                           : VF::neutral();                            // facultatif sans rendez-vous
+            if (t.size() > 100)
+                return VF::invalid("Maximum 100 caractères");
+            if (EmailService::normalizeEmail(t).isEmpty())
+                return VF::invalid("E-mail invalide (exemple : nom@domaine.com)");
+            return VF::valid();
+        }, false);
+        f->watch(m_editEmail, &QLineEdit::textChanged);
         f->watch(m_editPhone, &QLineEdit::textChanged);
         f->watch(m_chkRdv, &QCheckBox::toggled);
         medicalGrid->addWidget(f, 7, 1, 1, 3);
@@ -781,9 +803,19 @@ void MedicalRecordDialog::refreshSuggestions()
         hint->setObjectName("panelMeta");
         m_suggestLayout->addWidget(hint);
         m_btnApplySuggest->hide();
+        if (!m_editing && !m_traitementsAuto.isEmpty()) {          // le diagnostic a changé : on retire l'ancien traitement automatique
+            QStringList actuels = m_comboTreatment->checkedValues();
+            std::sort(actuels.begin(), actuels.end());
+            QStringList precedents = m_traitementsAuto;
+            std::sort(precedents.begin(), precedents.end());
+            if (actuels == precedents)
+                m_comboTreatment->setCheckedValues({});
+            m_traitementsAuto.clear();
+        }
         return;
     }
 
+    int nbBase = 0;
     for (const TreatmentSuggestion &s : list) {
         auto *chk = new QCheckBox(s.nom);
         QFont f = chk->font();
@@ -791,7 +823,8 @@ void MedicalRecordDialog::refreshSuggestions()
         chk->setFont(f);
         chk->setProperty("traitement", s.nom);
         // coché d'office : traitement fréquent, sans allergie, issu de l'historique
-        chk->setChecked(!s.allergie && !s.baseConnaissance && s.percent >= 50);
+        // (ou, faute d'historique, les 2 premières propositions de base : le nom du traitement apparaît directement)
+        chk->setChecked(!s.allergie && ((!s.baseConnaissance && s.percent >= 50) || (s.baseConnaissance && ++nbBase <= 2)));
         auto *why = new QLabel(s.raison);
         why->setObjectName("panelMeta");
         why->setWordWrap(true);
@@ -803,6 +836,23 @@ void MedicalRecordDialog::refreshSuggestions()
         m_suggestChecks.append(chk);
     }
     m_btnApplySuggest->show();
+
+    // Le traitement habituel du diagnostic apparaît directement dans le champ « Traitement » (nouveau dossier seulement).
+    // On ne remplace jamais un choix fait à la main : seulement un champ vide ou rempli par l'automatique précédent.
+    if (!m_editing) {
+        QStringList proposes;
+        for (QCheckBox *c : std::as_const(m_suggestChecks))
+            if (c->isChecked())
+                proposes << c->property("traitement").toString();
+        QStringList actuels = m_comboTreatment->checkedValues();
+        std::sort(actuels.begin(), actuels.end());
+        QStringList precedents = m_traitementsAuto;
+        std::sort(precedents.begin(), precedents.end());
+        if (actuels.isEmpty() || actuels == precedents) {
+            m_comboTreatment->setCheckedValues(proposes);
+            m_traitementsAuto = proposes;
+        }
+    }
 }
 
 void MedicalRecordDialog::onApplySuggestions()
@@ -944,7 +994,8 @@ void MedicalRecordDialog::onAnimalRefEntered()
         if (m_comboSex && !a.getSexe().isEmpty())
             m_comboSex->setCurrentText(a.getSexe());
         m_editOwner->setText(a.getProprietaire());
-        m_editPhone->setText(RdvManager::dernierTelephone(it.key(), m_existing));
+        m_editPhone->setText(a.getTelephone());
+        m_editEmail->setText(a.getEmail().isEmpty() ? RdvManager::dernierEmail(it.key(), m_existing) : a.getEmail());
         return;
     }
 }
@@ -989,8 +1040,9 @@ void MedicalRecordDialog::setMedicalRecord(const MedicalRecord& record)
     m_spinWeight->setValue(record.getPoids());
     m_comboVaccinationStatus->setCurrentText(record.getStatutVaccination());
     m_editObservations->setText(record.getObservations());
-    m_editPhone->setText(!record.getTelephone().isEmpty() ? record.getTelephone()
-                                                          : RdvManager::dernierTelephone(record.getIdAnimal(), m_existing));
+    m_editPhone->setText(record.getTelephone());
+    m_editEmail->setText(!record.getEmail().isEmpty() ? record.getEmail()
+                                                          : RdvManager::dernierEmail(record.getIdAnimal(), m_existing));
 }
 
 MedicalRecord MedicalRecordDialog::getMedicalRecord() const
@@ -1020,7 +1072,8 @@ MedicalRecord MedicalRecordDialog::getMedicalRecord() const
     M.setAllergies(m_editAllergies->toPlainText());
     M.setObservations(m_editObservations->toPlainText());
     M.setStatutVaccination(m_comboVaccinationStatus->currentText());
-    M.setTelephone(m_editPhone->text().trimmed());
+    M.setTelephone(telephone());
+    M.setEmail(m_editEmail->text().trimmed());
 
     return M;
 }
@@ -1080,8 +1133,12 @@ bool MedicalRecordDialog::validateForm()
     }
 
     // La référence animal vide est générée automatiquement à l'enregistrement.
-    if (!m_editPhone->text().trimmed().isEmpty() && SmsService::normalizePhone(m_editPhone->text()).isEmpty()) {
-        QMessageBox::warning(this, "Saisie invalide", "Téléphone invalide (8 chiffres, ou +216 suivi de 8 chiffres).");
+    if (!telephone().isEmpty() && SmsService::normalizePhone(telephone()).isEmpty()) {
+        QMessageBox::warning(this, "Saisie invalide", "Vérifiez le téléphone du propriétaire.");
+        return false;
+    }
+    if (!m_editEmail->text().trimmed().isEmpty() && EmailService::normalizeEmail(m_editEmail->text()).isEmpty()) {
+        QMessageBox::warning(this, "Saisie invalide", "E-mail invalide (exemple : nom@domaine.com).");
         return false;
     }
     if (m_chkRdv->isChecked()) {
@@ -1089,9 +1146,9 @@ bool MedicalRecordDialog::validateForm()
             QMessageBox::warning(this, "Rendez-vous", "La date du rendez-vous doit être dans le futur.");
             return false;
         }
-        if (SmsService::normalizePhone(m_editPhone->text()).isEmpty()) {
+        if (email().isEmpty() && telephone().isEmpty()) {
             QMessageBox::warning(this, "Rendez-vous",
-                "Le téléphone du propriétaire est obligatoire pour envoyer le rappel SMS du rendez-vous.");
+                "Indiquez un e-mail ou un téléphone pour le rappel du rendez-vous.");
             return false;
         }
     }
@@ -1149,13 +1206,15 @@ void MedicalRecordDialog::setRendezVous(const RendezVous &rdv)
     m_dateRdv->clearMinimumDateTime();             // un rendez-vous existant peut déjà être dans le passé
     m_dateRdv->setDateTime(rdv.dateRdv);
     m_chkRdv->setChecked(true);
-    if (!rdv.telephone.isEmpty())
-        m_editPhone->setText(rdv.telephone);
+    if (!rdv.telephone.isEmpty()) m_editPhone->setText(rdv.telephone);
+    if (!rdv.email.isEmpty())
+        m_editEmail->setText(rdv.email);
 }
 
 bool MedicalRecordDialog::rdvPlanifie() const { return m_chkRdv->isChecked(); }
 QDateTime MedicalRecordDialog::rdvDate() const { return m_dateRdv->dateTime(); }
 QString MedicalRecordDialog::telephone() const { return m_editPhone->text().trimmed(); }
+QString MedicalRecordDialog::email() const { return m_editEmail->text().trimmed(); }
 bool MedicalRecordDialog::vaccinPlanifie() const { return m_chkVacc->isChecked(); }
 QDate MedicalRecordDialog::dateVaccin() const { return m_dateVacc->date(); }
 QDate MedicalRecordDialog::dateRappelVaccin() const { return m_dateRappelVacc->date(); }
