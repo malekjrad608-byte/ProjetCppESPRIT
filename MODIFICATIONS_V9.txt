@@ -1,0 +1,20 @@
+ANIWORLD2 — Modifications v9
+
+1. Messagerie Gmail
+- Suppression du bouton de configuration SMTP séparé du composeur.
+- Au premier clic sur « Envoyer », l'application demande le mot de passe
+  d'application du compte « De », l'enregistre dans le Gestionnaire
+  d'identifiants Windows puis poursuit immédiatement le même envoi.
+- Les envois suivants utilisent directement le secret enregistré.
+- Si Gmail refuse l'authentification, l'application permet de remplacer le
+  mot de passe et relance le même message.
+- Le statut indique « Envoi en cours… » plutôt qu'un test SMTP séparé.
+- Les champs « À », « Cc » et « Cci » refusent maintenant toute adresse
+  mal formée au lieu d'ignorer silencieusement les éléments invalides.
+- Aucun mot de passe ni secret n'est ajouté au ZIP.
+
+2. Interface
+- Les autres écrans, la base Oracle et les fonctionnalités existantes ne sont
+  pas modifiés.
+
+Pour compiler : ouvrir ANIWORLD2.pro dans Qt Creator puis lancer Rebuild All.

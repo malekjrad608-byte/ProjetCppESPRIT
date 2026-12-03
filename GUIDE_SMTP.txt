@@ -1,0 +1,18 @@
+ANIWORLD2 v14 - SMTP (ANIWORLD440@gmail.com)
+
+WHERE TO CHANGE THE SMTP PASSWORD
+  File: mailconfig.h  ->  kSmtpAppPassword = "abcd efgh ijkl mnop";
+  (then Build > Rebuild All and run)
+  Optional, no rebuild: create mail_config.ini next to ANIWORLD2.exe
+  (see mail_config.ini.example). Its values override mailconfig.h.
+
+GET THE APP PASSWORD (once)
+  1. Sign in to ANIWORLD440@gmail.com -> myaccount.google.com -> Security.
+  2. Turn on 2-Step Verification.
+  3. Search "App passwords", create one named ANIWORLD, copy the 16 letters.
+  4. Paste it in kSmtpAppPassword. (Not the normal Gmail password: Google refuses it for SMTP.)
+
+VERIFICATION
+  - When the composer opens, it checks the SMTP login automatically.
+  - Button "Verifier" checks again without sending anything.
+  - Green tick = login OK. Red cross = error with the reason.
