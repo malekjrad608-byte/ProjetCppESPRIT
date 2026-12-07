@@ -1,0 +1,12 @@
+﻿Gestion Stock - correction import des achats PDF
+
+Modifications incluses
+- Correction du crash pendant la creation des lignes d'import PDF.
+- Correction du crash lors de la correspondance avec un article deja present.
+- Import en lot de tous les produits reconnus dans un bon de commande ANIWORLD.
+- Pour ce format, les informations importees sont protegees et seul le prix unitaire reste a saisir.
+- La validation controle les lignes avant toute mise a jour du stock.
+
+Compilation
+Projet Qt 6.7.3 / qmake / MinGW 11.2 : ouvrir gestion_stock.pro dans Qt Creator puis compiler.
+Ce paquet contient les sources et ressources, sans ancien executable ni fichiers temporaires de compilation.
