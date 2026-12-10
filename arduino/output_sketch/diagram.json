@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "author": "ANIWORLD",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-arduino-uno", "id": "uno", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-led", "id": "ledV", "top": -90, "left": 240, "attrs": { "color": "green" } },
+    { "type": "wokwi-led", "id": "ledR", "top": -90, "left": 300, "attrs": { "color": "red" } },
+    { "type": "wokwi-resistor", "id": "rV", "top": -20, "left": 200, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "rR", "top": -20, "left": 270, "attrs": { "value": "220" } },
+    { "type": "wokwi-buzzer", "id": "bz1", "top": -90, "left": 380, "attrs": { "volume": "0.1" } },
+    { "type": "wokwi-lcd1602", "id": "lcd1", "top": 130, "left": 300, "attrs": { "pins": "i2c" } }
+  ],
+  "connections": [
+    [ "uno:8", "rV:1", "green", [ "v0" ] ],
+    [ "rV:2", "ledV:A", "green", [ "v0" ] ],
+    [ "ledV:C", "uno:GND.1", "black", [ "v0" ] ],
+    [ "uno:9", "rR:1", "red", [ "v0" ] ],
+    [ "rR:2", "ledR:A", "red", [ "v0" ] ],
+    [ "ledR:C", "uno:GND.1", "black", [ "v0" ] ],
+    [ "uno:10", "bz1:2", "orange", [ "v0" ] ],
+    [ "bz1:1", "uno:GND.1", "black", [ "v0" ] ],
+    [ "lcd1:GND", "uno:GND.2", "black", [ "v0" ] ],
+    [ "lcd1:VCC", "uno:5V", "red", [ "v0" ] ],
+    [ "lcd1:SDA", "uno:A4", "blue", [ "v0" ] ],
+    [ "lcd1:SCL", "uno:A5", "yellow", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}

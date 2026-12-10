@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "author": "ANIWORLD",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-arduino-uno", "id": "uno", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-ds18b20", "id": "temp1", "top": -115, "left": 230, "attrs": {} },
+    { "type": "wokwi-resistor", "id": "r1", "top": -50, "left": 150, "attrs": { "value": "4700" } },
+    { "type": "wokwi-pushbutton", "id": "btn1", "top": 130, "left": 330, "attrs": { "color": "red" } },
+    { "type": "wokwi-slide-switch", "id": "sw1", "top": 230, "left": 330, "attrs": {} }
+  ],
+  "connections": [
+    [ "temp1:VCC", "uno:5V", "red", [ "v0" ] ],
+    [ "temp1:GND", "uno:GND.1", "black", [ "v0" ] ],
+    [ "temp1:DQ", "uno:2", "green", [ "v0" ] ],
+    [ "r1:1", "uno:5V", "red", [ "v0" ] ],
+    [ "r1:2", "uno:2", "green", [ "v0" ] ],
+    [ "btn1:1.l", "uno:4", "orange", [ "v0" ] ],
+    [ "btn1:2.l", "uno:GND.2", "black", [ "v0" ] ],
+    [ "sw1:2", "uno:5", "blue", [ "v0" ] ],
+    [ "sw1:1", "uno:GND.2", "black", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}
