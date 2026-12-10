@@ -6,7 +6,7 @@
 --  Modele relationnel (MLD) issu du diagramme E/A :
 --    SERVICES        (ID_SERV, CLIENT, CATEGORIE, STATUT, DATE_HEURE, DUREE, TARIF, PRESTATION)
 --    EMPLOYES        (ID_EMP, NOM, PRENOM, CIN, ..., #ID_SERV)      effectue : SERVICE (1,n) - EMPLOYE (1,1)
---    LOCAUX          (ID_LOCAL, NOM_LOCAL, TYPE_LOCAL, ..., #ID_SERV) se deroule : SERVICE (0,n) - LOCAL (1,1)
+--    LOCAUX          (ID_LOCAL, NOM_LOCAL, TYPE_LOCAL, ..., TEMPERATURE, #ID_SERV) se deroule : SERVICE (0,n) - LOCAL (1,1)
 --    STOCK           (ID_ARTICLE, ARTICLE, NOM_ARTICLE, ..., #ID_LOCAL) contient : LOCAL (0,n) - STOCK (1,1)
 --    DOSSIER_MEDICAL (ID_DOSS, DATE_CONSULTATION, ..., #ID_EMP)      realise : EMPLOYE (0,n) - MEDICAL (1,1)
 --  Regle : cote (1,1) -> cle etrangere NOT NULL dans cette table.
@@ -66,8 +66,10 @@ CREATE TABLE LOCAUX (
     ETAT              VARCHAR2(20)   DEFAULT 'Disponible' NOT NULL,  -- Disponible / Occupé / À nettoyer / Hors service (controle fait en C++)
     OCCUPATION        NUMBER(2)      DEFAULT 0 NOT NULL,             -- nombre d'animaux presents
     ID_SERV           NUMBER(10),
+    TEMPERATURE       NUMBER(4,1)    DEFAULT 22 NOT NULL,            -- temperature du local en degres C (ecran LCD)
     CONSTRAINT CK_LOCAUX_CAP   CHECK (CAPACITE > 0),
     CONSTRAINT CK_LOCAUX_ETAGE CHECK (ETAGE >= 0),
+    CONSTRAINT CK_LOCAUX_TEMP  CHECK (TEMPERATURE BETWEEN -30 AND 60),
     CONSTRAINT FK_LOCAUX_SERV  FOREIGN KEY (ID_SERV) REFERENCES SERVICES (ID_SERV) ON DELETE SET NULL
 );
 

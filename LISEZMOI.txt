@@ -69,3 +69,26 @@ INTEGRATION (etape finale)
 3. La connexion est ouverte dans main.cpp avant l'interface (comme l'atelier).
 4. Le CRUD est dans la classe Local (src/local.cpp) : ajouter / afficher / modifier / supprimer,
    avec prepare() + bindValue().
+
+
+--- SALLE DE STOCK : TEMPERATURE + ECRAN LCD (scenario Arduino) ---
+1. UNE SEULE salle de stock (un seul capteur). Controle de saisie : impossible d'en ajouter une 2e.
+   Base : LOCAL.TEMPERATURE (NULL tant que la salle n'est pas mesuree). Intervalle commun : 2 a 8 degres.
+2. OUTPUT (Emna) - sens unique BASE -> Qt -> ARDUINO, toutes les 5 s (QTimer) :
+     Local::lireTemperatureStock()  SELECT prepare dans Oracle
+     Local::temperatureOk()         comparaison avec 2-8
+     envoi a l'Arduino :            A.write_to_arduino("L:<nom>;<temperature>;<OK|ALERTE|VIDE>")
+     (classe Arduino : src/arduino.h / src/arduino.cpp, modele de l'atelier)
+     Arduino :                      LCD 16x2 + LED verte (OK) ou rouge (ALERTE)
+     Qt :                           miroir de l'ecran + LED a l'ecran, cartes / plan / alerte a jour
+3. Cette version contient SEULEMENT la partie OUTPUT (validation individuelle).
+   La partie INPUT (capteur -> base) est celle de Rawand.
+4. Demo : dans SQL Developer
+     UPDATE LOCAL SET TEMPERATURE = 11 WHERE TYPE = 'Stock';  COMMIT;
+   -> en 5 s : LCD "11.0C ALERTE" + LED rouge.   Remettre 5 -> "5.0C NORMAL" + LED verte.
+   Sans COMMIT, Qt ne voit pas la nouvelle valeur.
+5. Arduino : arduino/stock_temperature/stock_temperature.ino
+   LCD I2C : VCC 5V, GND, SDA A4, SCL A5 | LED verte D8, rouge D9 (220 ohms)
+   Bibliotheque : LiquidCrystal I2C (Frank de Brabander)
+6. Qt : "serialport" dans le .pro. Port : choisir le port USB de l'Arduino (pas le Bluetooth).
+   Fermer le moniteur serie d'Arduino IDE avant de connecter.

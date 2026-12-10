@@ -20,6 +20,7 @@ public:
     bool update(const Local &l);
     bool remove(int id);
 
+    void recharger();                 // relit la table LOCAL et previent l'interface (capteur)
     bool reconnect();                 // retente la connexion Oracle
     QString lastDbError() const;      // derniere erreur Oracle (pour l'afficher)
     bool usesDatabase() const;        // true si la connexion Oracle est ouverte

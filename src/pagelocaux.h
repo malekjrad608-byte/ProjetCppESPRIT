@@ -7,6 +7,7 @@
 #include <QWidget>
 #include <functional>
 #include "local.h"
+#include "lcddialog.h"
 #include "plandialog.h"
 
 class CardGrid;
@@ -43,6 +44,7 @@ private:
     // donnees affichees
     QList<Local> filteredSorted() const;
     void refresh(bool playIntro);
+    void updateTempAlert();           // bande rouge : salles de stock hors intervalle
     void updateTable(const QList<Local> &list);
     void updateChips();
     void updateQueryHint();
@@ -81,6 +83,9 @@ private:
     QPushButton *m_btnPdf;
     QPushButton *m_btnMap;
     QPushButton *m_btnStats;
+    QPushButton *m_btnLcd;
+    QPushButton *m_tempAlert = nullptr;
+    QPointer<LcdDialog> m_lcd;
 
     // filtres
     QLineEdit *m_search;

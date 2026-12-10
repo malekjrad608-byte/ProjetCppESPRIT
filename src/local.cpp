@@ -22,6 +22,8 @@ QStringList Local::etats()
 
 bool Local::peutRecevoirAnimal() const
 {
+    if (estStock())                // une salle de stock range du materiel, pas des animaux
+        return false;
     return (etat == Disponible || etat == Occupe) && occupancy < capacity;
 }
 
@@ -114,6 +116,7 @@ QString Local::iconName() const
     if (type == "Laboratoire")     return QStringLiteral("flask");
     if (type == "Imagerie")        return QStringLiteral("scan");
     if (type == "Isolement")       return QStringLiteral("isolation");
+    if (type == "Stock")           return QStringLiteral("stock");
     return QStringLiteral("rooms");
 }
 
@@ -135,11 +138,11 @@ int Local::dureeNettoyage() const
 QStringList Local::types()
 {
     return { "Consultation", "Chirurgie", "Hospitalisation", "Pension",
-             "Laboratoire", "Imagerie", "Isolement" };
+             "Laboratoire", "Imagerie", "Isolement", "Stock" };
 }
 
 // =====================================================================
-//  CRUD - table LOCAUX (meme architecture que l'atelier CRUD)
+//  CRUD - table LOCAL (meme architecture que l'atelier CRUD)
 //  Requetes preparees : prepare() + bindValue() -> protection contre l'injection SQL
 // =====================================================================
 
@@ -183,16 +186,43 @@ QString Local::controleSaisie() const
         return QStringLiteral("Un local hors service ne peut pas contenir d'animaux.");
     if (idService <= 0)
         return QStringLiteral("Choisissez le service du local.");
+    if (estStock() && autreSalleStockExiste(id))
+        return QStringLiteral("Une seule salle de stock est autorisée (un seul capteur de température).");
+    if (estStock() && aTemp && (temperature < -30.0 || temperature > 60.0))
+        return QStringLiteral("La température doit être comprise entre -30 et 60 °C.");
     return QString();
+}
+
+// Lie :temp -> derniere mesure pour une salle de stock, NULL pour les autres locaux
+// (le formulaire ne change pas la temperature : c'est le capteur qui l'ecrit)
+void Local::bindTemperature(QSqlQuery &query) const
+{
+    const QVariant vide = QVariant(QMetaType::fromType<double>());   // NULL de type nombre
+    query.bindValue(":temp", (estStock() && aTemp) ? QVariant(temperature) : vide);
+}
+
+bool Local::alerteTemperature() const
+{
+    return estStock() && aTemp && etat != HorsService && !temperatureOk(temperature);
+}
+
+QString Local::texteTemperature() const
+{
+    if (!estStock())
+        return QString();
+    if (!aTemp)
+        return QStringLiteral("pas encore mesurée (intervalle %1 à %2 °C)").arg(TempMin, 0, 'f', 0).arg(TempMax, 0, 'f', 0);
+    return QStringLiteral("%1 °C (%2 à %3 °C)")
+        .arg(temperature, 0, 'f', 1).arg(TempMin, 0, 'f', 0).arg(TempMax, 0, 'f', 0);
 }
 
 // ---------- Create ----------
 bool Local::ajouter()
 {
     QSqlQuery query;
-    query.prepare("INSERT INTO LOCAUX (ID_LOCAL, NOM_LOCAL, TYPE_LOCAL, ETAGE, CAPACITE, "
-                  "SPECIALITE, ETAT, OCCUPATION, ID_SERV) "
-                  "VALUES (:id, :name, :type, :floor, :capacity, :specialty, :etat, :occupancy, :service)");
+    query.prepare("INSERT INTO LOCAL (ID_LOCAL, NOM_LOCAL, TYPE, ETAGE, CAPACITE, "
+                  "SPECIALITE, ETAT, ID_SERV, TEMPERATURE) "
+                  "VALUES (:id, :name, :type, :floor, :capacity, :specialty, :etat, :service, :temp)");
     query.bindValue(":id", id);
     query.bindValue(":name", name.trimmed());
     query.bindValue(":type", type);
@@ -200,8 +230,8 @@ bool Local::ajouter()
     query.bindValue(":capacity", capacity);
     query.bindValue(":specialty", specialty.trimmed());
     query.bindValue(":etat", etat);
-    query.bindValue(":occupancy", occupancy);
     query.bindValue(":service", idService);
+    bindTemperature(query);
 
     bool ok = query.exec();
     s_erreur = ok ? QString() : texteErreur(query.lastError());
@@ -212,8 +242,8 @@ bool Local::ajouter()
 QSqlQueryModel *Local::afficher()
 {
     QSqlQueryModel *model = new QSqlQueryModel();
-    model->setQuery("SELECT ID_LOCAL, NOM_LOCAL, TYPE_LOCAL, ETAGE, CAPACITE, SPECIALITE, "
-                    "ETAT, OCCUPATION, ID_SERV FROM LOCAUX ORDER BY ID_LOCAL");
+    model->setQuery("SELECT ID_LOCAL, NOM_LOCAL, TYPE, ETAGE, CAPACITE, SPECIALITE, "
+                    "ETAT, ID_SERV, TEMPERATURE FROM LOCAL ORDER BY ID_LOCAL");
     model->setHeaderData(0, Qt::Horizontal, QObject::tr("ID"));
     model->setHeaderData(1, Qt::Horizontal, QObject::tr("Nom"));
     model->setHeaderData(2, Qt::Horizontal, QObject::tr("Type"));
@@ -221,8 +251,8 @@ QSqlQueryModel *Local::afficher()
     model->setHeaderData(4, Qt::Horizontal, QObject::tr("Capacité"));
     model->setHeaderData(5, Qt::Horizontal, QObject::tr("Spécialité"));
     model->setHeaderData(6, Qt::Horizontal, QObject::tr("État"));
-    model->setHeaderData(7, Qt::Horizontal, QObject::tr("Occupation"));
-    model->setHeaderData(8, Qt::Horizontal, QObject::tr("Service"));
+    model->setHeaderData(7, Qt::Horizontal, QObject::tr("Service"));
+    model->setHeaderData(8, Qt::Horizontal, QObject::tr("Température"));
     s_erreur = model->lastError().isValid() ? texteErreur(model->lastError()) : QString();
     return model;
 }
@@ -231,9 +261,10 @@ QSqlQueryModel *Local::afficher()
 bool Local::modifier()
 {
     QSqlQuery query;
-    query.prepare("UPDATE LOCAUX SET NOM_LOCAL = :name, TYPE_LOCAL = :type, ETAGE = :floor, "
+    query.prepare("UPDATE LOCAL SET NOM_LOCAL = :name, TYPE = :type, ETAGE = :floor, "
                   "CAPACITE = :capacity, SPECIALITE = :specialty, ETAT = :etat, "
-                  "OCCUPATION = :occupancy, ID_SERV = :service WHERE ID_LOCAL = :id");
+                  "ID_SERV = :service, TEMPERATURE = :temp "
+                  "WHERE ID_LOCAL = :id");
     query.bindValue(":id", id);
     query.bindValue(":name", name.trimmed());
     query.bindValue(":type", type);
@@ -241,8 +272,8 @@ bool Local::modifier()
     query.bindValue(":capacity", capacity);
     query.bindValue(":specialty", specialty.trimmed());
     query.bindValue(":etat", etat);
-    query.bindValue(":occupancy", occupancy);
     query.bindValue(":service", idService);
+    bindTemperature(query);
 
     bool ok = query.exec();
     s_erreur = ok ? QString() : texteErreur(query.lastError());
@@ -253,7 +284,7 @@ bool Local::modifier()
 bool Local::supprimer(int id)
 {
     QSqlQuery query;
-    query.prepare("DELETE FROM LOCAUX WHERE ID_LOCAL = :id");
+    query.prepare("DELETE FROM LOCAL WHERE ID_LOCAL = :id");
     query.bindValue(":id", id);
 
     bool ok = query.exec();
@@ -265,7 +296,7 @@ bool Local::supprimer(int id)
 int Local::prochainId()
 {
     QSqlQuery query;
-    if (query.exec("SELECT NVL(MAX(ID_LOCAL), 100) + 1 FROM LOCAUX") && query.next())
+    if (query.exec("SELECT NVL(MAX(ID_LOCAL), 100) + 1 FROM LOCAL") && query.next())
         return query.value(0).toInt();
     return 0;
 }
@@ -275,7 +306,7 @@ QList<QPair<int, QString>> Local::services()
 {
     QList<QPair<int, QString>> liste;
     QSqlQuery query;
-    if (query.exec("SELECT ID_SERV, CATEGORIE, PRESTATION FROM SERVICES ORDER BY ID_SERV")) {
+    if (query.exec("SELECT ID_SERV, CATEGORIE, PRESTATION FROM SERVICE ORDER BY ID_SERV")) {
         while (query.next())
             liste.append({ query.value(0).toInt(),
                            query.value(1).toString() + " - " + query.value(2).toString() });
@@ -294,15 +325,71 @@ Local Local::fromRecord(const QSqlRecord &r)
     l.capacity = qMax(1, r.value(4).toInt());
     l.specialty = r.value(5).toString();
     l.etat = r.value(6).toString();
-    l.occupancy = qBound(0, r.value(7).toInt(), l.capacity);
-    l.idService = r.value(8).toInt();
+    l.idService = r.value(7).toInt();
+    // temperature mesuree par le capteur (NULL = pas une salle de stock ou pas encore mesuree)
+    if (!r.value(8).isNull())
+        l.setTemperature(r.value(8).toDouble());
 
-    // securite : on garde ETAT et OCCUPATION coherents meme si la base a ete modifiee a la main
+    // La table LOCAL n'a pas de colonne OCCUPATION (modele de l'equipe) :
+    // le nombre d'animaux est garde en memoire. Un local "Occupé" relu dans la base
+    // contient donc au moins 1 animal.
     if (!etats().contains(l.etat))
         l.etat = Disponible;
-    if (l.occupancy > 0 && l.etat != HorsService)
-        l.etat = Occupe;
-    else if (l.occupancy == 0 && l.etat == Occupe)
-        l.etat = Disponible;
+    l.occupancy = (l.etat == Occupe) ? 1 : 0;
     return l;
+}
+
+// =====================================================================
+//  Scenario Arduino OUTPUT (Emna) : base -> Qt -> LCD + LED
+// =====================================================================
+
+// Lit LA salle de stock directement dans Oracle (requete preparee).
+// Appelee toutes les 5 s par la fenetre "Ecran LCD" : la valeur envoyee a l'Arduino
+// vient TOUJOURS de la base.
+bool Local::lireTemperatureStock(int &id, QString &nom, double &temperature)
+{
+    QSqlQuery query;
+    query.prepare("SELECT ID_LOCAL, NOM_LOCAL, TEMPERATURE FROM LOCAL WHERE TYPE = :type");
+    query.bindValue(":type", QStringLiteral("Stock"));
+
+    if (!query.exec()) {                       // erreur SQL
+        s_erreur = texteErreur(query.lastError());
+        return false;
+    }
+    if (!query.next()) {                       // aucune salle de stock
+        s_erreur = QStringLiteral("Aucune salle de stock dans la base.");
+        return false;
+    }
+    id  = query.value(0).toInt();
+    nom = query.value(1).toString();
+    if (query.value(2).isNull()) {             // salle pas encore mesuree
+        s_erreur = QStringLiteral("Pas encore de température enregistrée dans la base.");
+        return false;
+    }
+    // Oracle configure en francais peut renvoyer "1,5" : C++ attend "1.5"
+    QString texte = query.value(2).toString();
+    texte.replace(QLatin1Char(','), QLatin1Char('.'));
+    bool ok = false;
+    temperature = texte.toDouble(&ok);
+    s_erreur = ok ? QString() : QStringLiteral("Température illisible dans la base.");
+    return ok;
+}
+
+// Regle metier : intervalle commun 2 a 8 degres (vaccins)
+bool Local::temperatureOk(double temperature)
+{
+    return temperature >= TempMin && temperature <= TempMax;
+}
+
+// Controle de saisie : y a-t-il deja une AUTRE salle de stock dans la base ?
+// (une seule salle de stock car il n'y a qu'un seul capteur)
+bool Local::autreSalleStockExiste(int idExclu)
+{
+    QSqlQuery query;
+    query.prepare("SELECT COUNT(*) FROM LOCAL WHERE TYPE = :type AND ID_LOCAL <> :id");
+    query.bindValue(":type", QStringLiteral("Stock"));
+    query.bindValue(":id", idExclu);
+    if (query.exec() && query.next())
+        return query.value(0).toInt() > 0;
+    return false;
 }

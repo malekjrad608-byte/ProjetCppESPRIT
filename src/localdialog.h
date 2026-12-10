@@ -7,6 +7,7 @@ class LocalPreview;
 class ToggleSwitch;
 class QButtonGroup;
 class QComboBox;
+class QFrame;
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
@@ -52,6 +53,8 @@ private:
     QPushButton *m_capPlus;
     QLabel *m_capMsg;
     QLineEdit *m_specialty;
+    QFrame *m_tempBox;
+    QLabel *m_tempMsg;
     QHBoxLayout *m_suggestRow;
     ToggleSwitch *m_oos;
     QLabel *m_oosMsg;

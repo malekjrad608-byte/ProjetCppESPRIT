@@ -11,7 +11,10 @@ enum class CleaningState { Clean = 0, ToClean = 1 };
 enum class RoomState { Available, Occupied, OutOfService, ToClean };
 
 // Entite "Local" (une salle / un espace de la clinique)
-// Table LOCAUX : ID_LOCAL, NOM_LOCAL, TYPE_LOCAL, ETAGE, CAPACITE, SPECIALITE, ETAT, OCCUPATION, ID_SERV
+// Table LOCAL : ID_LOCAL, NOM_LOCAL, TYPE, ETAGE, CAPACITE, SPECIALITE, ETAT, ID_SERV, TEMPERATURE
+//   TEMPERATURE : seulement pour les salles de stock, ecrite par le capteur de l'Arduino (NULL sinon)
+//   Intervalle commun a TOUTES les salles de stock : 2 a 8 degres (vaccins)
+// (OCCUPATION n'est pas en base : nombre d'animaux garde en memoire)
 //
 // Cycle de vie d'un local (gere UNIQUEMENT par les methodes metier ci-dessous) :
 //
@@ -23,7 +26,7 @@ enum class RoomState { Available, Occupied, OutOfService, ToClean };
 class Local
 {
 private:
-    // ---- attributs = colonnes de la table LOCAUX ----
+    // ---- attributs = colonnes de la table LOCAL ----
     int id = 0;
     QString name;
     QString type;                  // Consultation, Chirurgie, ...
@@ -32,7 +35,10 @@ private:
     QString specialty;
     QString etat = "Disponible";   // Disponible, Occupé, À nettoyer, Hors service
     int occupancy = 0;             // nombre d'animaux presents
-    int idService = 0;             // cle etrangere -> SERVICES(ID_SERV)
+    int idService = 0;             // cle etrangere -> SERVICE(ID_SERV)
+    // temperature : seulement pour une salle de type "Stock", mesuree par le capteur
+    double temperature = 0.0;      // derniere temperature mesuree en degres C
+    bool aTemp = false;            // false = pas encore mesuree (NULL dans la base)
 
 public:
     // ---- les 4 etats ----
@@ -59,6 +65,17 @@ public:
     QString getEtat() const { return etat; }
     int getOccupancy() const { return occupancy; }
     int getIdService() const { return idService; }
+    double getTemperature() const { return temperature; }
+    bool aTemperature() const { return aTemp; }
+    // intervalle unique pour toutes les salles de stock
+    static constexpr double TempMin = 2.0;
+    static constexpr double TempMax = 8.0;
+    double getTempMin() const { return TempMin; }
+    double getTempMax() const { return TempMax; }
+    bool estStock() const { return type == QStringLiteral("Stock"); }
+    // alerte : salle de stock en service dont la temperature sort de son intervalle
+    bool alerteTemperature() const;
+    QString texteTemperature() const;     // "5.0 °C (2 à 8 °C)", "pas encore mesurée..." ou "" 
     bool getOutOfService() const { return etat == HorsService; }
 
     // ---- setters (informations du formulaire) ----
@@ -69,6 +86,7 @@ public:
     void setCapacity(int v) { capacity = v; }
     void setSpecialty(const QString &v) { specialty = v; }
     void setIdService(int v) { idService = v; }
+    void setTemperature(double v) { temperature = v; aTemp = true; }
     void setEtat(const QString &v) { etat = v; }   // utilise par les donnees d'exemple
     bool setOutOfService(bool on);                 // false si le local n'est pas vide
 
@@ -99,8 +117,19 @@ public:
     bool modifier();                         // Update
     bool supprimer(int id);                  // Delete
 
+    void bindTemperature(QSqlQuery &query) const;   // :temp (NULL si pas un stock ou pas mesuree)
     static QList<QPair<int, QString>> services();   // (ID_SERV, libelle) pour la liste du formulaire
     static Local fromRecord(const QSqlRecord &r);   // ligne de la table -> objet Local
     static int prochainId();                        // MAX(ID_LOCAL) + 1 lu dans Oracle (0 si erreur)
     static QString derniereErreur();                // dernier message d'erreur SQL
+
+    // ---- Scenario Arduino OUTPUT (Emna) : base -> Qt -> LCD + LED ----
+    // Lit dans Oracle LA salle de stock (il n'y en a qu'une) : id, nom et temperature.
+    // retourne false si : erreur SQL, aucune salle de stock, ou pas encore de mesure
+    // (dans ce dernier cas id et nom sont quand meme remplis)
+    static bool lireTemperatureStock(int &id, QString &nom, double &temperature);
+    // Regle metier : la temperature est-elle dans l'intervalle 2 a 8 degres ?
+    static bool temperatureOk(double temperature);
+    // Controle de saisie : une seule salle de stock (un seul capteur)
+    static bool autreSalleStockExiste(int idExclu);
 };

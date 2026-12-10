@@ -3,6 +3,7 @@
 #include "clinicmap.h"
 #include "confirmdialog.h"
 #include "detailpanel.h"
+#include "lcddialog.h"
 #include "hoverglow.h"
 #include "icons.h"
 #include "localdialog.h"
@@ -54,6 +55,24 @@ PageLocaux::PageLocaux(LocalRepository *repo, QWidget *parent)
     root->setContentsMargins(26, 22, 26, 10);
     root->setSpacing(14);
     root->addLayout(buildHeader());
+
+    // bande d'alerte : salles de stock dont la temperature sort de l'intervalle
+    m_tempAlert = new QPushButton;
+    m_tempAlert->setCursor(Qt::PointingHandCursor);
+    m_tempAlert->setStyleSheet(QStringLiteral(
+        "QPushButton{background:#fbe9e8;color:#a23f3c;border:1.5px solid #e3a6a4;border-radius:10px;"
+        "padding:9px 14px;font-weight:700;text-align:left;}"
+        "QPushButton:hover{background:#f8dcda;}"));
+    m_tempAlert->setIcon(Icons::icon("alert", Theme::Red, 18));
+    m_tempAlert->setToolTip(QStringLiteral("Cliquer pour sélectionner la salle"));
+    m_tempAlert->hide();
+    connect(m_tempAlert, &QPushButton::clicked, this, [this] {
+        const int id = m_tempAlert->property("roomId").toInt();
+        if (id)
+            selectRoom(id);
+    });
+    root->addWidget(m_tempAlert);
+
     root->addLayout(buildTools());
     root->addLayout(buildBody(), 1);
 
@@ -61,6 +80,7 @@ PageLocaux::PageLocaux(LocalRepository *repo, QWidget *parent)
     connect(m_repo, &LocalRepository::changed, this, [this] {
         m_miniMap->setLocaux(m_repo->all());
         refresh(false);
+        updateTempAlert();
     });
 
     auto *find = new QShortcut(QKeySequence::Find, this);
@@ -73,6 +93,33 @@ PageLocaux::PageLocaux(LocalRepository *repo, QWidget *parent)
 
     m_miniMap->setLocaux(m_repo->all());
     refresh(true);
+    updateTempAlert();
+}
+
+// Bande rouge en haut de la page : liste des salles de stock hors intervalle
+void PageLocaux::updateTempAlert()
+{
+    QStringList noms;
+    int premier = 0;
+    for (const Local &l : m_repo->all()) {
+        if (!l.alerteTemperature())
+            continue;
+        noms << QStringLiteral("%1 (%2 °C, attendu %3 à %4 °C)")
+                    .arg(l.getName())
+                    .arg(l.getTemperature(), 0, 'f', 1)
+                    .arg(Local::TempMin, 0, 'f', 0)
+                    .arg(Local::TempMax, 0, 'f', 0);
+        if (!premier)
+            premier = l.getId();
+    }
+    if (noms.isEmpty()) {
+        m_tempAlert->hide();
+        return;
+    }
+    m_tempAlert->setText(QStringLiteral("  %1 salle(s) de stock hors intervalle de température : %2")
+                             .arg(noms.size()).arg(noms.join(QStringLiteral("  ·  "))));
+    m_tempAlert->setProperty("roomId", premier);
+    m_tempAlert->show();
 }
 
 // ================================================================ construction
@@ -148,10 +195,12 @@ QLayout *PageLocaux::buildHeader()
     m_btnPdf = makeButton(QStringLiteral("Fiche nettoyage PDF"), "download", "ghost");
     m_btnMap = makeButton(QStringLiteral("Plan de la clinique"), "map", "ghost");
     m_btnStats = makeButton(QStringLiteral("Voir les statistiques"), "chart", "ghost");
+    m_btnLcd = makeButton(QStringLiteral("Écran LCD"), "thermo", "ghost");
 
     auto *r1 = new QHBoxLayout;
     r1->setSpacing(10);
     r1->addStretch();
+    r1->addWidget(m_btnLcd);
     r1->addWidget(m_btnSmart);
     r1->addWidget(m_btnAdd);
     auto *r2 = new QHBoxLayout;
@@ -170,6 +219,16 @@ QLayout *PageLocaux::buildHeader()
     connect(m_btnAdd, &QPushButton::clicked, this, [this] { addLocal(); });
     connect(m_btnPdf, &QPushButton::clicked, this, [this] { exportPdf(); });
     connect(m_btnMap, &QPushButton::clicked, this, [this] { openPlan(); });
+    connect(m_btnLcd, &QPushButton::clicked, this, [this] {
+        // fenetre non bloquante : on peut modifier un local pendant que l'ecran LCD se met a jour
+        if (!m_lcd) {
+            m_lcd = new LcdDialog(m_repo, this);
+            m_lcd->setAttribute(Qt::WA_DeleteOnClose);
+        }
+        m_lcd->show();
+        m_lcd->raise();
+        m_lcd->activateWindow();
+    });
     connect(m_btnStats, &QPushButton::clicked, this, [this] {
         StatsDialog dlg(m_repo->all(), this);
         dlg.exec();
@@ -462,7 +521,7 @@ void PageLocaux::refresh(bool playIntro)
     updateTable(list);
     // liste vide : soit la recherche ne trouve rien, soit la table LOCAUX n'a pas pu etre lue
     if (!m_repo->loadError().isEmpty())
-        m_empty->setText(QStringLiteral("Impossible de lire la table LOCAUX :\n") + m_repo->loadError());
+        m_empty->setText(QStringLiteral("Impossible de lire la table LOCAL :\n") + m_repo->loadError());
     else if (m_repo->all().isEmpty())
         m_empty->setText(QStringLiteral("Aucun local pour le moment : clique sur « Ajouter un local »"));
     else

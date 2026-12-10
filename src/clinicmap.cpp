@@ -84,7 +84,7 @@ ClinicMap::ClinicMap(bool compact, QWidget *parent)
             return;
         bool dirty = false;
         for (const Box &b : m_boxes)
-            if (b.l.getEtat() == Local::ANettoyer)
+            if (b.l.getEtat() == Local::ANettoyer || b.l.alerteTemperature())
                 dirty = true;
         if (!dirty)
             return;
@@ -260,6 +260,8 @@ void ClinicMap::computeFit()
 
 QColor ClinicMap::colorFor(const Local &l) const
 {
+    if (l.alerteTemperature())                 // salle de stock hors intervalle
+        return QColor(0xc6, 0x28, 0x28);
     switch (l.state()) {
     case RoomState::Available:    return QColor(0x4a, 0xa5, 0x7a);
     case RoomState::Occupied:     return QColor(0x5b, 0x76, 0xc9);
@@ -401,7 +403,7 @@ void ClinicMap::paintEvent(QPaintEvent *)
                 z += 0.35 * m_lift;
 
             QColor top = colorFor(b->l);
-            if (b->l.getEtat() == Local::ANettoyer && Theme::animations)
+            if ((b->l.getEtat() == Local::ANettoyer || b->l.alerteTemperature()) && Theme::animations)
                 top = Theme::lerp(top, top.lighter(135), 0.5 + 0.5 * qSin(m_phase * 2 * M_PI));
             if (hovered)
                 top = top.lighter(110);
@@ -517,10 +519,15 @@ void ClinicMap::mouseMoveEvent(QMouseEvent *e)
         QString tip;
         for (const Box &b : m_boxes)
             if (b.l.getId() == id && !b.leaving) {
-                tip = QStringLiteral("%1 — %2\n%3 · %4/%5 animal(aux)")
-                          .arg(b.l.getName(), b.l.getEtat(), b.l.floorText())
-                          .arg(b.l.getOccupancy())
-                          .arg(b.l.getCapacity());
+                if (b.l.estStock())
+                    tip = QStringLiteral("%1 — %2\n%3 · Température %4%5")
+                              .arg(b.l.getName(), b.l.getEtat(), b.l.floorText(), b.l.texteTemperature(),
+                                   b.l.alerteTemperature() ? QStringLiteral("\n⚠ HORS INTERVALLE") : QString());
+                else
+                    tip = QStringLiteral("%1 — %2\n%3 · %4/%5 animal(aux)")
+                              .arg(b.l.getName(), b.l.getEtat(), b.l.floorText())
+                              .arg(b.l.getOccupancy())
+                              .arg(b.l.getCapacity());
                 break;
             }
         setToolTip(tip);

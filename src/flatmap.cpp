@@ -28,7 +28,7 @@ FlatMap::FlatMap(bool compact, QWidget *parent) : QWidget(parent), m_compact(com
             return;
         bool dirty = false;
         for (const Tile &t : m_tiles) {
-            if (t.l.getEtat() == Local::ANettoyer) {
+            if (t.l.getEtat() == Local::ANettoyer || t.l.alerteTemperature()) {
                 dirty = true;
                 break;
             }
@@ -180,10 +180,15 @@ void FlatMap::mouseMoveEvent(QMouseEvent *e)
         QString tip;
         for (const Tile &t : m_tiles) {
             if (t.l.getId() == id) {
-                tip = QStringLiteral("%1 — %2 (%3/%4)")
-                          .arg(t.l.getName(), t.l.stateText())
-                          .arg(t.l.getOccupancy())
-                          .arg(t.l.getCapacity());
+                if (t.l.estStock())
+                    tip = QStringLiteral("%1 — %2\nTempérature %3%4")
+                              .arg(t.l.getName(), t.l.stateText(), t.l.texteTemperature(),
+                                   t.l.alerteTemperature() ? QStringLiteral("\n⚠ HORS INTERVALLE") : QString());
+                else
+                    tip = QStringLiteral("%1 — %2 (%3/%4)")
+                              .arg(t.l.getName(), t.l.stateText())
+                              .arg(t.l.getOccupancy())
+                              .arg(t.l.getCapacity());
                 break;
             }
         }
@@ -263,6 +268,11 @@ void FlatMap::paintEvent(QPaintEvent *)
         case RoomState::OutOfService: base = QColor(0xa9, 0xb4, 0xb8); break;
         case RoomState::ToClean:      base = QColor(0xd0, 0x5a, 0x55); break;
         }
+        const bool alerteT = t.l.alerteTemperature();
+        if (alerteT)                   // salle de stock hors intervalle : rouge vif qui clignote
+            base = Theme::animations ? Theme::lerp(QColor(0xc6, 0x28, 0x28), QColor(0xe5, 0x73, 0x73),
+                                                   0.5 + 0.5 * qSin(m_phase * 2 * M_PI))
+                                     : QColor(0xc6, 0x28, 0x28);
         if (t.l.getId() == m_hover)
             base = base.lighter(112);
 
@@ -283,8 +293,26 @@ void FlatMap::paintEvent(QPaintEvent *)
             QColor soft = Qt::white;
             soft.setAlphaF(0.85);
             p.setPen(soft);
-            p.drawText(QRectF(r.left() + 4, r.bottom() - 24, r.width() - 8, 18), Qt::AlignCenter,
-                       QStringLiteral("%1/%2 · %3").arg(t.l.getOccupancy()).arg(t.l.getCapacity()).arg(t.l.stateText()));
+            const QString info = t.l.estStock()
+                ? (t.l.aTemperature() ? QStringLiteral("%1%2 °C").arg(alerteT ? QStringLiteral("⚠ ") : QString())
+                                                                   .arg(t.l.getTemperature(), 0, 'f', 1)
+                                      : QStringLiteral("Stock · — °C"))
+                : QStringLiteral("%1/%2 · %3").arg(t.l.getOccupancy()).arg(t.l.getCapacity()).arg(t.l.stateText());
+            p.drawText(QRectF(r.left() + 4, r.bottom() - 24, r.width() - 8, 18), Qt::AlignCenter, info);
+        }
+
+        // alerte temperature : triangle "!" en haut a gauche
+        if (alerteT && opacity > 0.5) {
+            const qreal sz = m_compact ? 9 : 13;
+            const QPointF a(r.left() + 6 + sz / 2, r.top() + 5);
+            QPolygonF tri;
+            tri << a << QPointF(a.x() - sz / 2, a.y() + sz) << QPointF(a.x() + sz / 2, a.y() + sz);
+            p.setPen(Qt::NoPen);
+            p.setBrush(Qt::white);
+            p.drawPolygon(tri);
+            p.setPen(QColor(0xc6, 0x28, 0x28));
+            p.setFont(Theme::font(m_compact ? 6.0 : 8.0, true));
+            p.drawText(QRectF(a.x() - sz / 2, a.y() + 1, sz, sz), Qt::AlignCenter, QStringLiteral("!"));
         }
 
         // selection

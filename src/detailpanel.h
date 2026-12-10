@@ -45,6 +45,8 @@ private:
     LifeStepper *m_stepper;
     QLabel *m_specialty;
     QLabel *m_service;
+    QLabel *m_tempKey;
+    QLabel *m_temp;
 
     QPushButton *m_btnMain;    // toujours "Affecter un animal"
     QPushButton *m_btnFree;    // "Retirer (−1)"

@@ -231,7 +231,21 @@ StatsDialog::StatsDialog(const QList<Local> &all, QWidget *parent) : QDialog(par
     QMap<int, Group> byFloor;
     int nAvail = 0, nBusy = 0, nDirty = 0, nOos = 0, blocked = 0;
 
+    QStringList alertesTemp;   // salles de stock hors de leur intervalle de temperature
     for (const Local &l : all) {
+        // une salle de stock ne recoit pas d'animaux : elle compte dans la repartition par etat,
+        // mais pas dans les places, l'occupation ni la saturation
+        if (l.estStock()) {
+            switch (l.state()) {
+            case RoomState::Available:    ++nAvail; break;
+            case RoomState::Occupied:     ++nBusy; break;
+            case RoomState::ToClean:      ++nDirty; break;
+            case RoomState::OutOfService: ++nOos; break;
+            }
+            if (l.alerteTemperature())
+                alertesTemp << QStringLiteral("<b>%1</b> (%2)").arg(l.getName(), l.texteTemperature());
+            continue;
+        }
         switch (l.state()) {
         case RoomState::Available:    ++nAvail; break;
         case RoomState::Occupied:     ++nBusy; break;
@@ -286,6 +300,10 @@ StatsDialog::StatsDialog(const QList<Local> &all, QWidget *parent) : QDialog(par
                                       .arg(t.name).arg(t.pct()) };
         }
     }
+    if (!alertesTemp.isEmpty())
+        advices << Advice{ 2, QStringLiteral("Température hors intervalle dans : %1. "
+                                             "Vérifier le réfrigérateur et déplacer les produits sensibles.")
+                                  .arg(alertesTemp.join(QStringLiteral(", "))) };
     if (blocked > 0)
         advices << Advice{ 1, QStringLiteral("<b>%1 place(s)</b> bloquée(s) par des locaux à nettoyer ou hors service.")
                                   .arg(blocked) };
@@ -365,7 +383,8 @@ StatsDialog::StatsDialog(const QList<Local> &all, QWidget *parent) : QDialog(par
     auto *tiles = new QHBoxLayout;
     tiles->setSpacing(14);
     tiles->addWidget(makeTile(QStringLiteral("Taux d'occupation"), global.pct(), QStringLiteral(" %"),
-        QStringLiteral("%1 animaux pour %2 places").arg(global.occ).arg(global.places), "chart",
+        QStringLiteral("%1 %2 pour %3 places").arg(global.occ)
+            .arg(global.occ > 1 ? QStringLiteral("animaux") : QStringLiteral("animal")).arg(global.places), "chart",
         Theme::OrangeLight, Theme::OrangeText));
     tiles->addWidget(makeTile(QStringLiteral("Places libres"), global.freeNow, QString(),
         QStringLiteral("utilisables tout de suite"), "check",

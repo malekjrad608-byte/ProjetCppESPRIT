@@ -7,6 +7,7 @@
 #include <QAbstractButton>
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -15,6 +16,9 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QScrollArea>
 #include <QStyle>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
@@ -414,6 +418,26 @@ LocalDialog::LocalDialog(const Local *existing, LocalRepository *repo, QWidget *
     m_suggestRow->setSpacing(6);
     form->addLayout(m_suggestRow);
 
+    // salle de stock : bloc d'information (la temperature n'est PAS saisie,
+    // elle est mesuree par le capteur de l'Arduino et enregistree dans la base)
+    m_tempBox = new QFrame;
+    m_tempBox->setObjectName("switchCard");
+    auto *tb = new QVBoxLayout(m_tempBox);
+    tb->setContentsMargins(12, 8, 12, 8);
+    tb->setSpacing(3);
+    tb->addWidget(fieldLabel(QStringLiteral("Température de la salle de stock")));
+    auto *tInfo = new QLabel(QStringLiteral("Intervalle commun à toutes les salles de stock : <b>%1 à %2 °C</b> (vaccins).<br>"
+                                            "La température est mesurée par le capteur (bouton « Écran LCD »).")
+                                 .arg(Local::TempMin, 0, 'f', 0).arg(Local::TempMax, 0, 'f', 0));
+    tInfo->setObjectName("sub");
+    tInfo->setWordWrap(true);
+    tb->addWidget(tInfo);
+    m_tempMsg = new QLabel;
+    m_tempMsg->setWordWrap(true);
+    tb->addWidget(m_tempMsg);
+    form->addSpacing(4);
+    form->addWidget(m_tempBox);
+
     // hors service (interrupteur)
     form->addSpacing(8);
     auto *sw = new QFrame;
@@ -462,7 +486,22 @@ LocalDialog::LocalDialog(const Local *existing, LocalRepository *repo, QWidget *
 
     body->addLayout(form, 1);
     body->addLayout(pv);
-    root->addLayout(body, 1);
+
+    // le corps defile : le pied (Annuler / Enregistrer) reste toujours visible,
+    // meme quand le bloc temperature d'une salle de stock rallonge le formulaire
+    auto *bodyWidget = new QWidget;
+    bodyWidget->setObjectName("formBody");
+    bodyWidget->setAttribute(Qt::WA_StyledBackground, false);
+    bodyWidget->setLayout(body);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setStyleSheet(QStringLiteral("QScrollArea{background:transparent;border:none;}"
+                                         "#formBody{background:transparent;}"));
+    scroll->viewport()->setAutoFillBackground(false);
+    scroll->setWidget(bodyWidget);
+    root->addWidget(scroll, 1);
 
     // ---------------------------------------------------------------- pied
     auto *foot = new QFrame;
@@ -502,6 +541,15 @@ LocalDialog::LocalDialog(const Local *existing, LocalRepository *repo, QWidget *
     refreshSuggestions();
     setCapacity(m_capacity);     // appelle refresh()
     m_name->setFocus();
+
+    // la fenetre ne depasse jamais l'ecran (le formulaire defile a l'interieur)
+    if (QScreen *scr = QGuiApplication::primaryScreen()) {
+        const QRect avail = scr->availableGeometry();
+        const int voulu = head->sizeHint().height() + bodyWidget->sizeHint().height()
+                          + foot->sizeHint().height() + 8;
+        resize(qMax(900, bodyWidget->sizeHint().width()), qMin(voulu, int(avail.height() * 0.9)));
+        setMaximumHeight(avail.height());
+    }
 }
 
 // ===================================================================== logique
@@ -562,6 +610,7 @@ void LocalDialog::refreshSuggestions()
     else if (type == "Laboratoire")     s = { "Analyses", "Hématologie", "Parasitologie" };
     else if (type == "Imagerie")        s = { "Radio / écho", "Scanner", "Échographie" };
     else if (type == "Isolement")       s = { "Maladies contagieuses", "Quarantaine" };
+    else if (type == "Stock")           s = { "Vaccins", "Médicaments", "Alimentation" };
     for (const QString &text : s) {
         auto *b = roleButton(text, "suggest");
         connect(b, &QPushButton::clicked, this, [this, text] { m_specialty->setText(text); });
@@ -598,6 +647,21 @@ void LocalDialog::refresh()
     checks.append({ l.getIdService() > 0, QStringLiteral("Service choisi") });
     if (m_oos->isChecked())
         checks.append({ m_base.getOccupancy() == 0, QStringLiteral("Local vide (hors service)") });
+
+    // salle de stock : bloc temperature visible + derniere mesure du capteur
+    m_tempBox->setVisible(l.estStock());
+    if (l.estStock()) {
+        if (!l.aTemperature()) {
+            m_tempMsg->setStyleSheet(QStringLiteral("color:#6f8a92;font-size:11px;"));
+            m_tempMsg->setText(QStringLiteral("Pas encore mesurée."));
+        } else if (l.alerteTemperature()) {
+            m_tempMsg->setStyleSheet(QStringLiteral("color:#c0504d;font-size:11px;font-weight:700;"));
+            m_tempMsg->setText(QStringLiteral("⚠ Dernière mesure : %1 °C, hors intervalle.").arg(l.getTemperature(), 0, 'f', 1));
+        } else {
+            m_tempMsg->setStyleSheet(QStringLiteral("color:#2e8b57;font-size:11px;"));
+            m_tempMsg->setText(QStringLiteral("✓ Dernière mesure : %1 °C.").arg(l.getTemperature(), 0, 'f', 1));
+        }
+    }
     m_preview->setData(l, checks);
 }
 

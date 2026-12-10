@@ -333,6 +333,13 @@ DetailPanel::DetailPanel(QWidget *parent) : QFrame(parent)
     g->addWidget(m_specialty, 0, 1);
     g->addWidget(k2, 1, 0);
     g->addWidget(m_service, 1, 1);
+    m_tempKey = new QLabel(QStringLiteral("Température"));   // salle de stock seulement
+    m_tempKey->setObjectName("key");
+    m_temp = new QLabel;
+    m_temp->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_temp->setWordWrap(true);
+    g->addWidget(m_tempKey, 2, 0);
+    g->addWidget(m_temp, 2, 1);
     g->setColumnStretch(1, 1);
     cv->addLayout(g);
 
@@ -413,7 +420,16 @@ void DetailPanel::setLocal(const Local *l)
     // ---- occupation
     m_ring->setValue(occ, cap, look.main);
     const int pct = qRound(100.0 * occ / qMax(1, cap));
-    if (etat == Local::ANettoyer) {
+    // salle de stock : elle range des vaccins / du materiel, pas d'animaux
+    m_ring->setVisible(!l->estStock());
+    m_btnMain->setVisible(!l->estStock());
+    m_btnFree->setVisible(!l->estStock());
+    if (l->estStock()) {
+        m_occTitle->setText(QStringLiteral("Salle de stock (vaccins)"));
+        m_occLine1->setText(QStringLiteral("Pas d'animaux dans cette salle"));
+        m_occLine2->setText(QStringLiteral("Température surveillée par le capteur : %1 à %2 °C")
+                                .arg(Local::TempMin, 0, 'f', 0).arg(Local::TempMax, 0, 'f', 0));
+    } else if (etat == Local::ANettoyer) {
         m_occTitle->setText(QStringLiteral("Nettoyage nécessaire"));
         m_occLine1->setText(l->isUrgentType() ? QStringLiteral("Local sensible : prioritaire")
                                               : QStringLiteral("À faire avant le prochain animal"));
@@ -443,11 +459,30 @@ void DetailPanel::setLocal(const Local *l)
         if (sv.first == l->getIdService())
             service = sv.second;
     m_service->setText(service);
+    // temperature : seulement pour une salle de stock, en rouge si hors intervalle
+    m_tempKey->setVisible(l->estStock());
+    m_temp->setVisible(l->estStock());
+    if (l->estStock()) {
+        const bool alerte = l->alerteTemperature();
+        if (!l->aTemperature())
+            m_temp->setText(QStringLiteral("Pas encore mesurée\nIntervalle %1 à %2 °C")
+                                .arg(Local::TempMin, 0, 'f', 0).arg(Local::TempMax, 0, 'f', 0));
+        else
+            m_temp->setText(QStringLiteral("%1 °C (capteur)\nIntervalle %2 à %3 °C%4")
+                                .arg(l->getTemperature(), 0, 'f', 1)
+                                .arg(Local::TempMin, 0, 'f', 0)
+                                .arg(Local::TempMax, 0, 'f', 0)
+                                .arg(alerte ? QStringLiteral("\n⚠ HORS INTERVALLE") : QString()));
+        m_temp->setStyleSheet(!l->aTemperature() ? QStringLiteral("color:#6f8a92;")
+                              : alerte ? QStringLiteral("color:#c0504d;font-weight:700;")
+                                       : QStringLiteral("color:#2e8b57;font-weight:600;"));
+    }
 
     // ---- boutons : chaque action n'est possible que si elle a un sens
     // "Affecter un animal" garde toujours le meme nom ; il est grise avec une explication
     m_btnMain->setEnabled(l->peutRecevoirAnimal());
     m_btnMain->setToolTip(l->peutRecevoirAnimal()    ? QString()
+                          : l->estStock()              ? QStringLiteral("Salle de stock : pas d'animaux")
                           : etat == Local::HorsService ? QStringLiteral("Le local est hors service")
                           : etat == Local::ANettoyer   ? QStringLiteral("Le local doit d'abord être nettoyé")
                                                        : QStringLiteral("Le local est complet"));

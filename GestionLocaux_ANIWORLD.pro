@@ -1,4 +1,4 @@
-QT       += core gui widgets svg sql
+QT       += core gui widgets svg sql serialport
 CONFIG   += c++17
 TEMPLATE  = app
 TARGET    = GestionLocaux_ANIWORLD
@@ -31,6 +31,8 @@ SOURCES += \
     src/smartassign.cpp \
     src/smartsearch.cpp \
     src/smartassigndialog.cpp \
+    src/arduino.cpp \
+    src/lcddialog.cpp \
     src/pagelocaux.cpp \
     src/mainwindow.cpp
 
@@ -57,6 +59,8 @@ HEADERS += \
     src/smartassign.h \
     src/smartsearch.h \
     src/smartassigndialog.h \
+    src/arduino.h \
+    src/lcddialog.h \
     src/pagelocaux.h \
     src/mainwindow.h
 

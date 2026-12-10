@@ -172,8 +172,24 @@ void RoomCard::paintEvent(QPaintEvent *)
     p.restore();
     p.setOpacity(m_intro);
 
-    // occupation (haut a droite)
-    {
+    // haut a droite : temperature pour une salle de stock, occupation pour les autres
+    if (m_local.estStock()) {
+        const bool alerte = m_local.alerteTemperature();
+        const QFont f = Theme::font(8.5, alerte);
+        const bool mesure = m_local.aTemperature();
+        const QString t = !mesure ? QStringLiteral("— °C")
+                        : (alerte ? QStringLiteral("⚠ ") : QString())
+                          + QStringLiteral("%1 °C").arg(m_local.getTemperature(), 0, 'f', 1);
+        const qreal w = Theme::pillWidth(t, f, false);
+        Theme::drawPill(p, QRectF(cr.right() - 14 - w, cr.top() + 20, w, 22), t,
+                        !mesure ? Theme::TealXL : alerte ? Theme::RedLight : Theme::GreenLight,
+                        !mesure ? Theme::Muted : alerte ? Theme::Red : Theme::Green, f, false);
+        if (alerte) {                  // contour rouge : la salle est en alerte
+            p.setPen(QPen(Theme::Red, 2.0));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(cr, 14, 14);
+        }
+    } else {
         const QFont f = Theme::font(8.5);
         const QString t = QStringLiteral("%1/%2 animal%3")
                               .arg(m_local.getOccupancy())

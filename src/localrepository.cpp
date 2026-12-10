@@ -145,6 +145,12 @@ bool LocalRepository::update(const Local &l)
     return true;
 }
 
+void LocalRepository::recharger()
+{
+    charger();
+    emit changed();
+}
+
 bool LocalRepository::remove(int id)
 {
     Local l;
