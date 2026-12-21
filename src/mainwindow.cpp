@@ -1,3 +1,4 @@
+#include "dialogs/scaleweighingdialog.h"
 #include "arduino/arduinousbbadge.h"
 #include <QFileInfo>
 #include "mainwindow.h"
@@ -130,7 +131,8 @@ MainWindow::MainWindow(bool demo,QWidget *parent):QMainWindow(parent),m_demo(dem
     mode->setStyleSheet("background:#E6F0F3;color:#3B7481;border-radius:7px;padding:8px 11px;font-size:11px;");
     mode->setToolTip(demo?"Données fictives. Les modifications disparaissent à la fermeture.":DatabaseManager::instance().storagePath());
     topLayout->addWidget(mode,0,Qt::AlignVCenter);
-    topLayout->addWidget(new ArduinoUsbBadge(top),0,Qt::AlignVCenter);
+    auto *usb = new ArduinoUsbBadge(top);
+    topLayout->addWidget(usb,0,Qt::AlignVCenter);
     auto *motionToggle=Design::button("Animations","motion","toggle"); motionToggle->setObjectName("motionToggle");
     motionToggle->setCheckable(true); motionToggle->setChecked(Motion::instance().enabled());
     motionToggle->setAccessibleName("Activer ou désactiver les animations");
@@ -157,6 +159,30 @@ MainWindow::MainWindow(bool demo,QWidget *parent):QMainWindow(parent),m_demo(dem
     });
     m_dashboard=new DashboardWidget; auto *scroll=new QScrollArea; scroll->setWidgetResizable(true); scroll->setWidget(m_dashboard); scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_services=new ServiceWidget; m_services->setProperty("demoMode",demo); m_stack->addWidget(scroll); m_stack->addWidget(m_services);
+    const auto openScale = [this, usb] {
+        if (!Accounts::allows(m_role, 1)) return;
+        if (auto *scale = findChild<ScaleWeighingDialog *>()) {
+            scale->reconnectIfNeeded(usb->detectedPort());
+            scale->raise();
+            scale->activateWindow();
+            return;
+        }
+        if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+            connect(modal, &QDialog::finished, usb, [usb] {
+                if (usb->isVisible() && !usb->detectedPort().isEmpty())
+                    QTimer::singleShot(0, usb, &QToolButton::click);
+            }, Qt::SingleShotConnection);
+            return;
+        }
+        auto *scale = new ScaleWeighingDialog(this, false, false, usb->detectedPort());
+        scale->setAttribute(Qt::WA_DeleteOnClose);
+        scale->show();
+    };
+    connect(m_services, &ServiceWidget::scaleRequested, this, openScale);
+    connect(usb, &QToolButton::clicked, this, openScale);
+    connect(usb, &ArduinoUsbBadge::boardAttached, this, [this, openScale] {
+        QTimer::singleShot(0, this, openScale);
+    });
     QPalette pageColors=m_stack->palette(); pageColors.setColor(QPalette::Base,QColor("#F3F7F8"));
     for(auto *page:{static_cast<QWidget *>(m_services),static_cast<QWidget *>(m_dashboard),scroll->viewport()}) {
         page->setPalette(pageColors); page->setAutoFillBackground(true);
@@ -184,6 +210,9 @@ void MainWindow::setSignedInUser(const QString &username) {
 }
 void MainWindow::setSession(const QString &username,Accounts::Role role) {
     qApp->setProperty("sessionUsername",username);
+    if (role == Accounts::Role::None) {
+        if (auto *scale = findChild<ScaleWeighingDialog *>()) scale->reject();
+    }
     m_username=username.trimmed(); m_role=role;
     setSignedInUser(m_username);
     m_sessionUser->setToolTip(m_username+" · "+Accounts::label(role));

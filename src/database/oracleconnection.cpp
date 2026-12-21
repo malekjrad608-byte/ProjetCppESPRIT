@@ -41,8 +41,10 @@ bool OracleConnection::open(QSqlDatabase &db, QString *error,
     return false;
   }
   QSqlQuery q(db);
-  if (!(q.prepare("SELECT COUNT(*) FROM user_tables") && q.exec()) ||
-      !q.next() || q.value(0).toInt() != 5) {
+  if (!q.exec("SELECT COUNT(*), COUNT(CASE WHEN table_name IN "
+              "('SERVICE','EMPLOYER','LOCAL','STOCK','MEDICAL') THEN 1 END) "
+              "FROM user_tables WHERE table_name <> 'FRIGO_TEMPERATURE'") ||
+      !q.next() || q.value(0).toInt() != 5 || q.value(1).toInt() != 5) {
     *error =
         "Le schéma Oracle doit contenir exactement les cinq tables métier.";
     db.close();

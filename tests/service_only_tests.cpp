@@ -1,3 +1,5 @@
+#include "../src/dialogs/scaleweighingdialog.h"
+#include "../src/arduino/arduinousbbadge.h"
 #include <QtTest>
 #include <QTableWidget>
 #include <QLabel>
@@ -24,6 +26,41 @@
 class ServiceOnlyTests : public QObject {
  Q_OBJECT
 private slots:
+ void scaleFrames() {
+  ScaleWeighingDialog scale;
+  scale.show();
+  auto *send=scale.findChild<QPushButton *>("scaleSend");
+  auto *reset=scale.findChild<QPushButton *>("scaleReset");
+  QVERIFY(send && reset && !send->isEnabled());
+  auto frame=[&](QByteArray data) {
+   return QMetaObject::invokeMethod(&scale,"receive",Qt::DirectConnection,Q_ARG(QByteArray,data));
+  };
+  auto sent=[&] {
+   for (auto *label:scale.findChildren<QLabel *>())
+    if(label->text().startsWith("Poids envoyé") && label->text().contains("kg")) return true;
+   return false;
+  };
+  QVERIFY(frame("WEIGHT_KG,-0.921,MOVING\nWEIGHT_KG,5.001,STABLE\nEVENT,SEND\n"));
+  QVERIFY(!send->isEnabled() && !sent());
+  QVERIFY(frame("WEIGHT_KG,1.2"));
+  QVERIFY(!send->isEnabled());
+  QVERIFY(frame("50,MOVING\r\nWEIGHT_KG,2.340,STABLE\n"));
+  QCOMPARE(scale.confirmedKg(),1.250);
+  QVERIFY(send->isEnabled());
+  send->click();
+  QVERIFY(sent());
+  QVERIFY(frame("WEIGHT_KG,4."));
+  reset->click();
+  QVERIFY(!send->isEnabled() && !sent());
+  QVERIFY(frame("350,STABLE\nWEIGHT_KG,0.000,STABLE\n"));
+  QCOMPARE(scale.confirmedKg(),0.0);
+  QVERIFY(frame("WEIGHT_KG,2.345,STABLE\nEVENT,SEND\n"));
+  QCOMPARE(scale.confirmedKg(),2.345);
+  QVERIFY(sent());
+  QVERIFY(frame("EVENT,TARE\n"));
+  QCOMPARE(scale.confirmedKg(),0.0);
+  QVERIFY(!send->isEnabled() && !sent());
+ }
  void standalonePlanningAndCurves() {
   qApp->setApplicationName("ANIWORLD");qApp->setOrganizationName("ANIWORLD");Design::applyTheme();
   auto &db=DatabaseManager::instance();QVERIFY2(db.initializeOracle(),qPrintable(db.lastError()));
@@ -52,6 +89,17 @@ private slots:
   auto *page=window.findChild<ServiceWidget *>();QVERIFY(page);
   QCOMPARE(page->findChild<QTableView *>("serviceTable")->model()->rowCount(),before.size());
   QVERIFY(page->findChild<QPushButton *>("invoiceService")->isVisible());
+  auto *balance=page->findChild<QPushButton *>("serviceScale");
+  auto *usb=window.findChild<ArduinoUsbBadge *>();
+  QVERIFY(balance && balance->isVisible() && usb);
+  balance->click();
+  auto *dialog=window.findChild<ScaleWeighingDialog *>();
+  QVERIFY(dialog && dialog->isVisible());
+  balance->click();
+  QCOMPARE(window.findChildren<ScaleWeighingDialog *>().size(),1);
+  dialog->close();
+  QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+  QVERIFY(!window.findChild<ScaleWeighingDialog *>());
   QString error;auto owners=ServiceReferences::proprietaires(&error);QVERIFY2(error.isEmpty(),qPrintable(error));
   page->onAdd();auto *form=page->findChild<ServiceDialog *>();QVERIFY(form);QVERIFY(form->isVisible());
   auto *choice=form->findChild<QComboBox *>("serviceClientChoice");QVERIFY(choice);QVERIFY(!choice->isEditable());

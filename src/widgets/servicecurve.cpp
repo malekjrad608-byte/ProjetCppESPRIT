@@ -11,7 +11,7 @@ namespace {
 const QStringList names={"Planifié","En cours","Terminé","Annulé"};
 const QList<QColor> colors={QColor("#7963BA"),QColor("#D48C23"),QColor("#32956B"),QColor("#B56870")};
 }
-ServiceCurve::ServiceCurve(QWidget *parent):QWidget(parent) {
+ServiceCurve::ServiceCurve(QWidget *parent):QWidget(parent), m_names(names) {
     setObjectName("serviceTrendCurve");setMouseTracking(true);setMinimumSize(480,260);
     setAccessibleName("Évolution des services par date et par statut");
     m_animation.setDuration(380);m_animation.setEasingCurve(QEasingCurve::OutCubic);
@@ -52,7 +52,7 @@ void ServiceCurve::mouseMoveEvent(QMouseEvent *event){
     const auto area=plot();if(m_dates.isEmpty() || !area.contains(event->position())){m_hover=-1;QToolTip::hideText();update();return;}
     m_hover=m_dates.size()==1?0:qBound(0,qRound((event->position().x()-area.left())/area.width()*(m_dates.size()-1)),int(m_dates.size()-1));
     QString text=m_dates[m_hover].toString("dd/MM/yyyy");
-    for(int s=0;s<m_values.size();++s)text+=QString("\n%1 : %2 %3").arg(names.value(s),QLocale(QLocale::French).toString(m_values[s].value(m_hover),'g',6),m_unit);
+    for(int s=0;s<m_values.size();++s)text+=QString("\n%1 : %2 %3").arg(m_names.value(s),QLocale(QLocale::French).toString(m_values[s].value(m_hover),'g',6),m_unit);
     QToolTip::showText(event->globalPosition().toPoint(),text,this);update();
 }
 void ServiceCurve::leaveEvent(QEvent *){m_hover=-1;QToolTip::hideText();update();}

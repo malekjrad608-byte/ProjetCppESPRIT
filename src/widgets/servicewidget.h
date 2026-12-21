@@ -23,6 +23,7 @@ public slots:
     void onAdd();
 signals:
     void servicesChanged();
+    void scaleRequested();
 protected:
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;

@@ -5,11 +5,6 @@
 #include <QStyle>
 
 namespace {
-QString deviceKey(const QSerialPortInfo &port) {
-    const auto serial = port.serialNumber();
-    return QStringLiteral("%1/%2/%3").arg(port.vendorIdentifier()).arg(port.productIdentifier())
-        .arg(serial.isEmpty() ? port.portName() : serial);
-}
 
 bool usbSerial(const QSerialPortInfo &port) {
     return port.hasVendorIdentifier() && port.hasProductIdentifier();
@@ -30,7 +25,7 @@ ArduinoUsbBadge::ArduinoUsbBadge(QWidget *parent) : QToolButton(parent), choices
         for (const auto &port : QSerialPortInfo::availablePorts()) {
             if (!usbSerial(port) || Arduino::isUno(port)) continue;
             auto *action = choices->addAction(tr("Mon Arduino : %1 %2").arg(port.portName(),port.description()));
-            connect(action,&QAction::triggered,this,[this,key=deviceKey(port)] {
+            connect(action,&QAction::triggered,this,[this,key=Arduino::deviceKey(port)] {
                 QSettings().setValue("arduino/usbDevice",key);
                 refresh();
             });
@@ -46,6 +41,7 @@ void ArduinoUsbBadge::showEvent(QShowEvent *event) {
 
 void ArduinoUsbBadge::hideEvent(QHideEvent *event) {
     timer.stop();
+    detected.clear();
     QToolButton::hideEvent(event);
 }
 
@@ -56,9 +52,13 @@ void ArduinoUsbBadge::refresh() {
     for (const auto &port : QSerialPortInfo::availablePorts()) {
         if (!usbSerial(port)) continue;
         hasUsbPort = true;
-        if (Arduino::isUno(port) || deviceKey(port) == saved) connected.append(port.portName());
+        if (Arduino::isUno(port) || Arduino::deviceKey(port) == saved) connected.append(port.portName());
     }
     connected.sort();
+    const QString unique = connected.size() == 1 ? connected.first() : QString();
+    const bool attached = !unique.isEmpty() && detected != unique;
+    detected = unique;
+    if (attached) emit boardAttached();
     const QString state = !connected.isEmpty() ? "connected" : (hasUsbPort ? "select" : "absent");
     if (property("usbState").toString() != state) {
         setProperty("usbState",state);
@@ -67,7 +67,7 @@ void ArduinoUsbBadge::refresh() {
         setMenu(state == "select" ? choices : nullptr);
     }
     if (!connected.isEmpty()) {
-        setText(tr("Arduino connecté · %1").arg(connected.join(", ")));
+        setText(tr("Arduino connecté"));
         setToolTip(tr("Carte détectée sur le port USB."));
     } else if (hasUsbPort) {
         setText(tr("Identifier l’Arduino"));

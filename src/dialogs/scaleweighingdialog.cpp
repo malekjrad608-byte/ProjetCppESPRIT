@@ -4,22 +4,29 @@
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
+#include <QSettings>
 #include <QVBoxLayout>
 #include <cmath>
 
-ScaleWeighingDialog::ScaleWeighingDialog(QWidget *parent) : QDialog(parent) {
+ScaleWeighingDialog::ScaleWeighingDialog(QWidget *parent, bool animal, bool stock, const QString &preferredPort) : QDialog(parent) {
     setWindowTitle(tr("Balance Arduino"));
     auto *layout = new QVBoxLayout(this);
-    auto *portRow = new QHBoxLayout;
-    ports = new QComboBox(this);
-    ports->setAccessibleName(tr("Port série"));
-    refresh = new QPushButton(tr("Actualiser"), this);
-    connection = new QPushButton(tr("Connecter"), this);
-    portRow->addWidget(ports, 1);
-    portRow->addWidget(refresh);
-    portRow->addWidget(connection);
-    layout->addLayout(portRow);
-    layout->addWidget(new QLabel(tr("Poids en direct"), this));
+    destination = new QComboBox(this);
+    operation = new QComboBox(this);
+    operation->setObjectName("weightOperation");
+    operation->addItems({tr("Nouvelle fiche"), tr("Fiche existante")});
+    destination->setObjectName("weightDestination");
+    if (animal) destination->addItem(tr("Poids de l’animal"), false);
+    if (stock) destination->addItem(tr("Poids du lot de stock"), true);
+    if (destination->count()) {
+        layout->addWidget(new QLabel(tr("À quoi correspond ce poids ?")));
+        layout->addWidget(destination);
+        layout->addWidget(operation);
+    } else {
+        destination->hide();
+        operation->hide();
+    }
+    layout->addWidget(new QLabel(tr("Poids retourné par la carte"), this));
     weight = new QLabel(this);
     auto font = weight->font();
     font.setPointSize(30);
@@ -29,74 +36,81 @@ ScaleWeighingDialog::ScaleWeighingDialog(QWidget *parent) : QDialog(parent) {
     state = new QLabel(this);
     state->setWordWrap(true);
     layout->addWidget(state);
-    lastMeasure = new QLabel(tr("Dernière mesure confirmée : —"), this);
-    layout->addWidget(lastMeasure);
+    lastMeasure = new QLabel(this);
+    if (!destination->count()) layout->addWidget(lastMeasure);
+    else lastMeasure->hide();
     auto *actions = new QDialogButtonBox(this);
-    tare = actions->addButton(tr("Tarer"), QDialogButtonBox::ActionRole);
-    measure = actions->addButton(tr("Mesurer"), QDialogButtonBox::ActionRole);
-    actions->addButton(tr("Fermer"), QDialogButtonBox::RejectRole);
+    tare = actions->addButton(tr("Reset"), QDialogButtonBox::ActionRole);
+    tare->setObjectName("scaleReset");
+    tare->setToolTip(tr("Prendre la prochaine lecture de la balance"));
+    measure = actions->addButton(tr("Envoi"), QDialogButtonBox::ActionRole);
+    measure->setObjectName("scaleSend");
     layout->addWidget(actions);
-    connect(actions, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    connect(refresh, &QPushButton::clicked, this, &ScaleWeighingDialog::refreshPorts);
-    connect(connection, &QPushButton::clicked, this, &ScaleWeighingDialog::togglePort);
-    auto send = [this](const QByteArray &command) {
-        if (!board.write_to_arduino(command))
-            state->setText(tr("Échec de l’envoi : %1").arg(board.getserial()->errorString()));
-    };
-    connect(tare, &QPushButton::clicked, this, [send]{ send("T"); });
-    connect(measure, &QPushButton::clicked, this, [send]{ send("M"); });
+    connect(tare, &QPushButton::clicked, this, [this] {
+        resetReading(tr("En attente de la prochaine lecture…"));
+        // Discard any partial line that started before Reset.
+        discardLine = !pending.isEmpty();
+        pending.clear();
+    });
+    connect(measure, &QPushButton::clicked, this, &ScaleWeighingDialog::sendHeldReading);
     connect(board.getserial(), &QIODevice::readyRead, this, [this]{ receive(board.read_from_arduino()); });
     connect(board.getserial(), &QSerialPort::errorOccurred, this, [this](QSerialPort::SerialPortError error) {
         if (error == QSerialPort::ResourceError && board.getserial()->isOpen()) {
-            togglePort();
-            state->setText(tr("Connexion perdue. Rebranchez la carte puis actualisez les ports."));
+            timeout.stop();
+            board.close_arduino();
+            resetReading(tr("Carte déconnectée. Rebranchez-la en USB."));
         }
     });
     timeout.setSingleShot(true);
     timeout.setInterval(3000);
     connect(&timeout, &QTimer::timeout, this, [this]{ resetReading(tr("Aucune lecture du capteur. Vérifiez le branchement et le programme de la carte.")); });
-    refreshPorts();
-    // Comme dans l'atelier, ouvrir automatiquement une Uno identifiée sans ambiguïté.
-    if (ports->currentIndex() >= 0 && ports->currentData(Qt::UserRole + 1).toBool()) togglePort();
+    auto *detection = new QTimer(this);
+    connect(detection, &QTimer::timeout, this, &ScaleWeighingDialog::connectAvailableBoard);
+    detection->start(1000);
+    reconnectIfNeeded(preferredPort);
 }
 
-void ScaleWeighingDialog::refreshPorts() {
-    const auto previous = ports->currentData();
-    ports->clear();
-    int uno = -1, unoCount = 0;
+void ScaleWeighingDialog::reconnectIfNeeded(const QString &portName) {
     for (const auto &port : QSerialPortInfo::availablePorts()) {
-        ports->addItem(port.portName() + "  " + port.description(), port.portName());
-        if (Arduino::isUno(port)) { uno = ports->count() - 1; ++unoCount; }
+        if (port.portName() == portName) {
+            preferredDevice = Arduino::deviceKey(port);
+            break;
+        }
     }
-    if (unoCount == 1) {
-        ports->setItemData(uno, true, Qt::UserRole + 1);
-        ports->setCurrentIndex(uno);
-    } else if (ports->findData(previous) >= 0) {
-        ports->setCurrentIndex(ports->findData(previous));
-    }
-    connection->setEnabled(ports->count() > 0);
-    resetReading(ports->count() ? tr("Choisissez le port de la balance.") : tr("Branchez l’Arduino en USB puis cliquez sur Actualiser."));
+    connectAvailableBoard();
 }
 
-void ScaleWeighingDialog::togglePort() {
-    timeout.stop();
-    pending.clear();
-    discardLine = false;
-    if (board.getserial()->isOpen()) {
-        board.close_arduino();
-    } else if (!board.connect_arduino(ports->currentData().toString())) {
-        resetReading(tr("Port indisponible : %1").arg(board.getserial()->errorString()));
+void ScaleWeighingDialog::connectAvailableBoard() {
+    if (board.getserial()->isOpen()) return;
+    QStringList candidates;
+    const QString saved = QSettings().value("arduino/usbDevice").toString();
+    for (const auto &port : QSerialPortInfo::availablePorts()) {
+        if (!port.hasVendorIdentifier() || !port.hasProductIdentifier()) continue;
+        const QString key = Arduino::deviceKey(port);
+        if (!preferredDevice.isEmpty() && key == preferredDevice) {
+            candidates = {port.portName()};
+            break;
+        }
+        if (Arduino::isUno(port) || key == saved) candidates << port.portName();
+    }
+    if (candidates.size() != 1) {
+        resetReading(candidates.isEmpty() ? tr("Branchez la carte en USB.") : tr("Branchez une seule carte pour la pesée."));
         return;
     }
-    const bool open = board.getserial()->isOpen();
-    connection->setText(open ? tr("Déconnecter") : tr("Connecter"));
-    refresh->setEnabled(!open);
-    ports->setEnabled(!open);
-    resetReading(open ? tr("En attente du poids…") : tr("Balance déconnectée."));
-    if (open) timeout.start();
+    pending.clear();
+    discardLine = false;
+    if (!board.connect_arduino(candidates.first())) {
+        resetReading(tr("Carte indisponible. Fermez toute autre application qui utilise la balance."));
+        return;
+    }
+    resetReading(tr("En attente du poids…"));
+    timeout.start();
 }
 
 void ScaleWeighingDialog::resetReading(const QString &message) {
+    readingHeld = false;
+    confirmed = 0;
+    lastMeasure->clear();
     weight->setText(QStringLiteral("— kg"));
     state->setText(message);
     tare->setEnabled(false);
@@ -122,30 +136,43 @@ void ScaleWeighingDialog::handleLine(const QByteArray &line) {
         resetReading(tr("Tare effectuée."));
         return;
     }
-    if (line == "EVENT,NOT_READY") {
-        state->setText(tr("Attendez un poids stable entre 0 et 5 kg."));
+    if (line == "EVENT,SEND") {
+        sendHeldReading();
         return;
     }
     const auto fields = line.split(',');
     const bool live = fields.size() == 3 && fields[0] == "WEIGHT_KG"
         && (fields[2] == "STABLE" || fields[2] == "MOVING");
-    const bool confirmed = fields.size() == 2 && fields[0] == "MEASURE_KG";
-    if (!live && !confirmed) return;
+    const bool measured = fields.size() == 2 && fields[0] == "MEASURE_KG";
+    if (!live && !measured) return;
     bool ok = false;
     const double kg = fields[1].toDouble(&ok);
     if (!ok || !std::isfinite(kg)) return;
-    const QString value = QLocale().toString(kg, 'f', 3) + " kg";
-    if (confirmed) {
-        if (kg > 0 && kg <= 5) lastMeasure->setText(tr("Dernière mesure confirmée : %1").arg(value));
-        return;
-    }
     timeout.start();
-    weight->setText(value);
-    tare->setEnabled(true);
-    const bool stable = fields[2] == "STABLE";
-    measure->setEnabled(stable && kg > 0 && kg <= 5);
-    if (kg < 0) state->setText(tr("Refaites la tare."));
-    else if (kg == 0) state->setText(tr("Posez un objet."));
-    else if (kg > 5) state->setText(tr("Capacité de 5 kg dépassée."));
-    else state->setText(stable ? tr("Poids stable.") : tr("Stabilisation…"));
+    if (!readingHeld) {
+        tare->setEnabled(true);
+        if (kg <= 0 || kg > 5) {
+            state->setText(tr("En attente d’un poids positif de 5 kg maximum."));
+            return;
+        }
+        readingHeld = true;
+        confirmed = kg;
+        weight->setText(QLocale().toString(kg, 'f', 3) + " kg");
+        measure->setEnabled(true);
+        if (live && fields[2] == "MOVING")
+            state->setText(tr("Lecture figée pendant une variation."));
+        else
+            state->setText(tr("Lecture figée."));
+    }
+    if (measured && kg > 0 && kg <= 5) sendHeldReading();
 }
+
+void ScaleWeighingDialog::sendHeldReading() {
+    if (!readingHeld || !measure->isEnabled() || result() == QDialog::Accepted) return;
+    if (destination->count()) accept();
+    else lastMeasure->setText(tr("Poids envoyé : %1").arg(weight->text()));
+}
+
+bool ScaleWeighingDialog::forStock() const { return destination->currentData().toBool(); }
+
+bool ScaleWeighingDialog::forExisting() const { return operation->currentIndex() == 1; }
