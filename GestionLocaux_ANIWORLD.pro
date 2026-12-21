@@ -32,7 +32,6 @@ SOURCES += \
     src/smartsearch.cpp \
     src/smartassigndialog.cpp \
     src/arduino.cpp \
-    src/lcddialog.cpp \
     src/pagelocaux.cpp \
     src/mainwindow.cpp
 
@@ -60,7 +59,6 @@ HEADERS += \
     src/smartsearch.h \
     src/smartassigndialog.h \
     src/arduino.h \
-    src/lcddialog.h \
     src/pagelocaux.h \
     src/mainwindow.h
 

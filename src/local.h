@@ -123,11 +123,7 @@ public:
     static int prochainId();                        // MAX(ID_LOCAL) + 1 lu dans Oracle (0 si erreur)
     static QString derniereErreur();                // dernier message d'erreur SQL
 
-    // ---- Scenario Arduino OUTPUT (Emna) : base -> Qt -> LCD + LED ----
-    // Lit dans Oracle LA salle de stock (il n'y en a qu'une) : id, nom et temperature.
-    // retourne false si : erreur SQL, aucune salle de stock, ou pas encore de mesure
-    // (dans ce dernier cas id et nom sont quand meme remplis)
-    static bool lireTemperatureStock(int &id, QString &nom, double &temperature);
+    // ---- Regles de la salle de stock (la partie Arduino est dans arduino.h / arduino.cpp) ----
     // Regle metier : la temperature est-elle dans l'intervalle 2 a 8 degres ?
     static bool temperatureOk(double temperature);
     // Controle de saisie : une seule salle de stock (un seul capteur)

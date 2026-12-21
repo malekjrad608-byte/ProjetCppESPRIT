@@ -7,7 +7,7 @@
 #include <QWidget>
 #include <functional>
 #include "local.h"
-#include "lcddialog.h"
+#include "arduino.h"
 #include "plandialog.h"
 
 class CardGrid;

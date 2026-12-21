@@ -75,10 +75,10 @@ INTEGRATION (etape finale)
 1. UNE SEULE salle de stock (un seul capteur). Controle de saisie : impossible d'en ajouter une 2e.
    Base : LOCAL.TEMPERATURE (NULL tant que la salle n'est pas mesuree). Intervalle commun : 2 a 8 degres.
 2. OUTPUT (Emna) - sens unique BASE -> Qt -> ARDUINO, toutes les 5 s (QTimer) :
-     Local::lireTemperatureStock()  SELECT prepare dans Oracle
+     Arduino::lireTemperatureStock()  SELECT prepare dans Oracle
      Local::temperatureOk()         comparaison avec 2-8
      envoi a l'Arduino :            A.write_to_arduino("L:<nom>;<temperature>;<OK|ALERTE|VIDE>")
-     (classe Arduino : src/arduino.h / src/arduino.cpp, modele de l'atelier)
+     (TOUT le code Arduino cote Qt est dans src/arduino.h / src/arduino.cpp : classe Arduino + fenetre LcdDialog)
      Arduino :                      LCD 16x2 + LED verte (OK) ou rouge (ALERTE)
      Qt :                           miroir de l'ecran + LED a l'ecran, cartes / plan / alerte a jour
 3. Cette version contient SEULEMENT la partie OUTPUT (validation individuelle).

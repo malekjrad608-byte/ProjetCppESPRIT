@@ -340,40 +340,8 @@ Local Local::fromRecord(const QSqlRecord &r)
 }
 
 // =====================================================================
-//  Scenario Arduino OUTPUT (Emna) : base -> Qt -> LCD + LED
+//  Regles de la salle de stock (utilisees par les cartes, le plan, le formulaire)
 // =====================================================================
-
-// Lit LA salle de stock directement dans Oracle (requete preparee).
-// Appelee toutes les 5 s par la fenetre "Ecran LCD" : la valeur envoyee a l'Arduino
-// vient TOUJOURS de la base.
-bool Local::lireTemperatureStock(int &id, QString &nom, double &temperature)
-{
-    QSqlQuery query;
-    query.prepare("SELECT ID_LOCAL, NOM_LOCAL, TEMPERATURE FROM LOCAL WHERE TYPE = :type");
-    query.bindValue(":type", QStringLiteral("Stock"));
-
-    if (!query.exec()) {                       // erreur SQL
-        s_erreur = texteErreur(query.lastError());
-        return false;
-    }
-    if (!query.next()) {                       // aucune salle de stock
-        s_erreur = QStringLiteral("Aucune salle de stock dans la base.");
-        return false;
-    }
-    id  = query.value(0).toInt();
-    nom = query.value(1).toString();
-    if (query.value(2).isNull()) {             // salle pas encore mesuree
-        s_erreur = QStringLiteral("Pas encore de température enregistrée dans la base.");
-        return false;
-    }
-    // Oracle configure en francais peut renvoyer "1,5" : C++ attend "1.5"
-    QString texte = query.value(2).toString();
-    texte.replace(QLatin1Char(','), QLatin1Char('.'));
-    bool ok = false;
-    temperature = texte.toDouble(&ok);
-    s_erreur = ok ? QString() : QStringLiteral("Température illisible dans la base.");
-    return ok;
-}
 
 // Regle metier : intervalle commun 2 a 8 degres (vaccins)
 bool Local::temperatureOk(double temperature)

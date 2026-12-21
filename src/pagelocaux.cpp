@@ -3,7 +3,7 @@
 #include "clinicmap.h"
 #include "confirmdialog.h"
 #include "detailpanel.h"
-#include "lcddialog.h"
+#include "arduino.h"
 #include "hoverglow.h"
 #include "icons.h"
 #include "localdialog.h"
