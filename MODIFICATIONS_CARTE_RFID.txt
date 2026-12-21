@@ -1,0 +1,46 @@
+MODIFICATIONS - Affectation d'une carte RFID a un employe
+=========================================================
+
+Base de donnees
+---------------
+- Nouvelle colonne EMPLOYER.UID_BADGE VARCHAR2(20), NULL autorise,
+  avec contrainte UNIQUE (UQ_EMPLOYER_UID_BADGE) : une carte = un employe.
+- Script : script_carte_rfid.sql (a executer une fois).
+- Si le script n'a pas ete execute, l'application propose de creer la
+  colonne la premiere fois qu'une carte est saisie dans le formulaire.
+
+Formulaire "Modifier l'employe" (et "Nouvel employe")
+-----------------------------------------------------
+- Nouveau champ "Carte RFID" + bouton "Retirer".
+- Saisie manuelle de l'UID (hexadecimal, 8 a 20 caracteres) ou passage du
+  badge sur le lecteur pendant que le formulaire est ouvert : l'UID se
+  remplit automatiquement.
+- Controle en temps reel : rouge si format invalide ou si la carte est deja
+  affectee a un autre employe (le nom de cet employe s'affiche en info-bulle).
+- Enregistrement : UPDATE EMPLOYER SET ..., UID_BADGE = :carte
+  (INSERT pour un nouvel employe). "Retirer" met UID_BADGE a NULL.
+- Le panneau de detail affiche la carte de l'employe.
+
+Passage d'un badge (formulaire ferme)
+-------------------------------------
+- La carte est recherchee d'abord dans Oracle :
+  SELECT id_emp FROM employer WHERE carte_rfid = :uid
+- badges.csv reste lu en secours pour les anciennes associations.
+
+Fichiers modifies
+-----------------
+connection.h / connection.cpp       detection de la colonne UID_BADGE
+employe.h / employe.cpp             attribut, validation, SQL, unicite
+gestionemployes.h / .cpp            champ du formulaire, detail, capture badge
+mainwindow.cpp                      routage du badge vers le formulaire / Oracle
+script_carte_rfid.sql               (nouveau)
+
+Pointage par badge (bascule de disponibilite)
+---------------------------------------------
+- Quand un badge reconnu passe sur le lecteur (formulaire ferme), la colonne
+  DISPONIBLE de l'employe bascule dans Oracle :
+    disponible (1)   -> indisponible (0)
+    indisponible (0) -> disponible (1)
+  Requete : UPDATE employer SET disponible = :d WHERE id_emp = :id
+- La liste des employes et le panneau de detail se mettent a jour.
+- Chaque passage est note dans historique_rfid.csv avec le nouveau statut.

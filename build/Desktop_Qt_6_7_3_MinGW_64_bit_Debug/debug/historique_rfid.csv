@@ -1,0 +1,5 @@
+﻿Date_Heure;UID;ID_EMP;Prenom;Nom;Poste;Resultat;Details
+"11/12/2026 11:27:45";"B1656D1D";"1";"kaabi";"linda";"Vétérinaire";"ACCEPTE";"Statut bascule dans Oracle : DISPONIBLE = 0 (Indisponible)"
+"11/12/2026 11:27:53";"B1656D1D";"1";"kaabi";"linda";"Vétérinaire";"ACCEPTE";"Statut bascule dans Oracle : DISPONIBLE = 1 (Disponible)"
+"21/12/2026 22:14:07";"9E602C07";"8";"abassi";"youssef";"Agent d'entretien";"ACCEPTE";"Statut bascule dans Oracle : DISPONIBLE = 1 (Disponible)"
+"21/12/2026 22:14:12";"B1656D1D";"1";"kaabi";"linda";"Vétérinaire";"ACCEPTE";"Statut bascule dans Oracle : DISPONIBLE = 0 (Indisponible)"

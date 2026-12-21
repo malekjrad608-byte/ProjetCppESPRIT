@@ -1,0 +1,19 @@
+ANIWORLD2 — Modifications v8
+
+1. Messagerie Gmail
+- Retour à l'envoi SMTP direct via smtp.gmail.com, TLS sur le port 465.
+- Suppression de Google OAuth, du fichier google_oauth_client.json et de ses messages.
+- Ajout du bouton « Configurer SMTP » pour enregistrer une fois le mot de passe d'application du compte saisi dans « De ».
+- Le secret est enregistré dans le Gestionnaire d'identifiants Windows, pas dans le ZIP.
+- Le bouton « Envoyer » effectue directement la connexion SMTP, l'authentification et l'envoi.
+- Aucun message modal n'apparaît pendant l'envoi ; l'état et les erreurs restent dans la barre en bas de la fenêtre.
+- Chaque compte Gmail utilisé comme expéditeur doit être configuré une fois.
+
+2. Statistiques
+- Le bouton « Historique hebdomadaire » reste placé en bas, à côté de « Affecter un remplaçant ».
+- L'historique par employé, la consultation et l'export PDF sont conservés.
+
+3. Base de données
+- Aucun changement de schéma Oracle.
+
+Dans Qt Creator, ouvrir ANIWORLD2.pro et lancer Rebuild All.

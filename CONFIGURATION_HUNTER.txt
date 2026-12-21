@@ -1,0 +1,51 @@
+CONFIGURATION DE HUNTER EMAIL VERIFIER
+======================================
+
+1) Le projet utilise l'API Hunter V2 :
+   https://api.hunter.io/v2/email-verifier
+   Documentation officielle :
+   https://hunter.io/api-documentation/v2#email-verifier
+
+2) Creez/ouvrez votre compte Hunter et recuperez une cle API dans votre tableau
+   de bord : https://hunter.io/api-keys
+
+3) Sous Windows, ajoutez une variable d'environnement utilisateur :
+      Nom    : HUNTER_API_KEY
+      Valeur : votre cle API Hunter
+
+   Fermez puis relancez Qt Creator pour qu'il recupere la variable.
+   La cle n'est volontairement pas stockee dans les fichiers source du projet.
+
+4) Le projet a besoin du module Qt Network (deja ajoute dans ANIWORLD2.pro).
+
+COMPORTEMENT DU FORMULAIRE
+--------------------------
+- Les champs sont neutres au premier affichage.
+- Un champ obligatoire vide revient a son apparence normale, mais continue de
+  bloquer le bouton Ajouter.
+- Une valeur saisie incorrecte devient rouge ; une valeur correcte devient verte.
+- Quand le contenu d'un champ est entierement efface, sa couleur revient au neutre.
+- Le champ Courriel attend une pause de 900 ms apres la frappe, puis controle le
+  format Gmail, l'unicite dans Oracle et lance automatiquement Hunter.
+- Les reponses Hunter 202 (verification toujours en cours) sont re-interrogees
+  pendant environ 20 secondes.
+- Une ancienne reponse Hunter ne peut pas modifier la couleur d'un nouvel email.
+
+INTERPRETATION DE HUNTER
+-----------------------
+- status = valid : adresse confirmee par Hunter (vert, si elle n'existe pas deja
+  dans Oracle).
+- status = invalid ou disposable : rouge.
+- status = webmail : vert uniquement si Hunter confirme aussi le controle SMTP,
+  le serveur SMTP et les MX, sans accept-all ni blocage.
+- status = accept_all, unknown, ou webmail non confirme : rouge, car Hunter ne
+  peut pas confirmer cette boite individuellement.
+
+LIMITE IMPORTANTE
+-----------------
+Hunter Email Verifier verifie la delivrabilite. Il ne prouve pas que l'employe
+possede personnellement cette boite. Les serveurs Gmail peuvent limiter les
+controles SMTP ; dans ce cas, meme une adresse reelle peut rester non confirmee.
+Pour prouver que l'employe a acces a son adresse, il faut une verification par
+code ou lien envoye a cette adresse. Cette fonctionnalite d'envoi n'est pas
+fournie par Hunter Email Verifier lui-meme.

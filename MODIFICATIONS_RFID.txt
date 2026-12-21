@@ -1,0 +1,30 @@
+MODIFICATIONS RFID - ANIWORLD
+==============================
+
+1. Ajout de la classe Arduino (QSerialPort) selon l'Atelier Qt-Arduino.
+2. Ajout du module serialport dans le fichier .pro.
+3. Ajout du bouton de statut RFID dans la barre superieure.
+4. Detection automatique Arduino UNO + choix manuel du port COM.
+5. Reception de lignes UID:<UID> a 9600 bauds.
+6. Association locale UID -> ID_EMP dans badges.csv car le schema Oracle
+   EMPLOYER actuel n'a pas de colonne RFID_UID.
+7. Verification de l'employe par SELECT uniquement.
+8. Alertes Qt pour badge reconnu, inconnu, employe absent ou Oracle indisponible.
+9. Retour OK / DENIED a Arduino pour LED verte/rouge et buzzer.
+10. Historique automatique dans historique_rfid.csv : date/heure, UID, ID_EMP,
+    employe, resultat (ACCEPTE / REFUSE / ERREUR) et details.
+11. Aucune ecriture de donnees ou modification du schema Oracle pendant
+    le passage d'un badge.
+
+
+Synchronisation du fichier historique des employes :
+- historique_employes.csv reprend uniquement les champs visibles dans le panneau
+  Historique hebdomadaire : Employe, Semaine, Charge, Capacite, Statut et Poste.
+- Au lancement, le CSV est construit avec les employes actuels et leurs semaines.
+- Apres chaque ajout/modification, la ligne de la semaine courante est actualisee.
+- Apres une suppression reussie, l'employe disparait du CSV.
+- Les semaines precedentes restent conservees pour les employes toujours actifs.
+- L'ouverture des statistiques actualise aussi le CSV apres le snapshot hebdomadaire.
+- Le fichier reste separe de historique_rfid.csv. Le JSON hebdomadaire demeure
+  la source des semaines precedentes utilisee par l'interface.
+- Cet export local utilise SELECT uniquement et ne modifie pas Oracle.

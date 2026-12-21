@@ -1,0 +1,163 @@
+GUIDE RFID - ANIWORLD
+=====================
+
+Objectif
+--------
+Ajouter la lecture d'un badge RFID dans l'application ANIWORLD.
+Arduino lit uniquement l'UID du badge et l'envoie a Qt par liaison serie.
+Qt fait la correspondance UID -> ID_EMP dans le fichier local badges.csv,
+puis verifie l'existence du salarie par un SELECT dans Oracle.
+
+AUCUNE requete INSERT, UPDATE ou DELETE n'est executee lors du passage
+d'un badge. Aucune colonne ou table Oracle n'est ajoutee par ce module.
+
+1. Fichiers ajoutes
+-------------------
+- arduino.h / arduino.cpp : communication serie selon l'Atelier Qt-Arduino.
+- rfid_arduino/ANIWORLD_RFID.ino : sketch RFID a televerser sur Arduino.
+- rfid_arduino/libraries.txt : bibliotheque MFRC522.
+- badges.csv : modele local d'association UID;ID_EMP.
+- Le fichier ANIWORLD2.pro active le module Qt SerialPort.
+
+2. Cablage Arduino UNO + MFRC522
+--------------------------------
+MFRC522       Arduino UNO
+3.3V          3.3V  (ne pas brancher VCC sur 5V)
+GND           GND
+RST           D9
+SDA / SS      D10
+MOSI          D11
+MISO          D12
+SCK           D13
+
+Les LED et le buzzer gardent les broches du sketch Wokwi fourni :
+LED verte D7, LED rouge D6, buzzer D5.
+Si ces composants ne sont pas presents dans votre montage, vous pouvez
+les retirer du sketch ou laisser les broches inutilisees.
+
+3. Televerser le sketch
+-----------------------
+1) Ouvrir rfid_arduino/ANIWORLD_RFID.ino dans Arduino IDE.
+2) Installer la bibliotheque MFRC522 si elle n'est pas deja installee.
+3) Choisir la carte Arduino UNO et le port COM correspondant.
+4) Televerser le programme.
+5) Fermer le Moniteur Serie Arduino avant de lancer ANIWORLD : un seul
+   programme a la fois peut utiliser le port COM.
+6) La communication est configuree a 9600 bauds, 8N1.
+
+4. Connexion dans Qt
+--------------------
+1) Recompiler ANIWORLD2.pro avec Qt SerialPort installe.
+2) Lancer ANIWORLD. Oracle doit deja etre connecte comme avant.
+3) Le programme tente de detecter automatiquement l'Arduino UNO.
+4) Si le bouton RFID indique "non connecte", cliquer dessus et choisir
+   le port COM de l'Arduino.
+5) Une fois connecte, le bouton affiche le port COM actif.
+
+5. Associer un badge a un employe sans toucher Oracle
+-----------------------------------------------------
+Le schema EMPLOYER actuel ne contient pas de colonne RFID_UID. Il faut donc
+conserver la correspondance du badge dans le fichier local badges.csv.
+
+Le fichier badges.csv doit se trouver dans le meme dossier que ANIWORLD2.exe.
+Le programme cree automatiquement ce fichier s'il n'existe pas.
+
+Chaque ligne utilise ce format :
+UID;ID_EMP
+
+Exemple de format (a remplacer par de vraies valeurs) :
+01020304;12
+
+- UID : UID exact affiche par le lecteur RFID.
+- ID_EMP : identifiant ID_EMP de l'employe deja present dans Oracle.
+- Ne pas saisir l'exemple ci-dessus sans verifier vos propres valeurs.
+- Une ligne par badge.
+- Le fichier est local au poste et n'est pas enregistre dans Oracle.
+
+Pour obtenir le vrai UID, presentez le badge et lisez la ligne UID:... dans
+le Moniteur Serie avant de fermer ce moniteur et d'ouvrir ANIWORLD.
+Avec le sketch fourni, Qt affichera egalement l'UID lorsqu'il est detecte.
+
+6. Historique automatique des passages RFID
+--------------------------------------------
+A chaque lecture d'un UID, ANIWORLD ajoute automatiquement une ligne dans :
+    historique_rfid.csv
+
+Le fichier historique_rfid.csv est fourni separement dans le dossier du projet.
+Au lancement, ANIWORLD cree aussi automatiquement ce fichier a cote de
+ANIWORLD2.exe s'il n'existe pas encore. Il conserve les anciennes lignes et peut
+etre ouvert avec Excel ou un editeur de texte.
+
+Colonnes enregistrees :
+- Date_Heure : date et heure locales du passage.
+- UID : identifiant lu sur le badge.
+- ID_EMP : identifiant associe dans badges.csv, s'il existe.
+- Prenom, Nom, Poste : informations retournees par Oracle en cas d'acceptation.
+- Resultat : ACCEPTE, REFUSE ou ERREUR.
+- Details : raison du refus ou de l'erreur, ou confirmation de verification.
+
+Les badges inconnus, les employes absents d'Oracle et les erreurs de connexion
+Oracle sont egalement historises. Ce fichier est local : aucune donnee n'est
+ajoutee ou modifiee dans Oracle.
+
+7. Fonctionnement attendu
+-------------------------
+Badge presente
+    |
+    v
+MFRC522 lit l'UID
+    |
+    v
+Arduino envoie UID:<UID> par USB/Serial
+    |
+    v
+Qt trouve ID_EMP dans badges.csv
+    |
+    v
+Oracle : SELECT ... FROM EMPLOYER WHERE ID_EMP = :id
+    |
+    +-- Employe trouve --> message "Badge reconnu / Entree autorisee"
+    |                     Arduino : LED verte + bip
+    |
+    +-- Badge non associe ou employe absent --> message "Badge refuse"
+                                          Arduino : LED rouge + bip
+
+Si Oracle est indisponible, l'application affiche une erreur et ne confirme
+jamais l'entree. Le passage du badge ne modifie pas les donnees de la BD.
+
+8. Attention au lien Wokwi
+--------------------------
+Le lien du projet Wokwi fourni est un simulateur web. Son Serial Monitor
+n'est pas un port COM USB physique que QSerialPort peut ouvrir directement.
+Le code de ce projet doit etre remplace par rfid_arduino/ANIWORLD_RFID.ino.
+
+Pour tester Qt de la meme facon que l'Atelier, utilisez une vraie carte
+Arduino UNO branchee en USB. C'est la methode la plus simple.
+
+Option simulation Wokwi avec VS Code (pas avec le simple onglet navigateur) :
+1) Ouvrir le projet Arduino dans Wokwi for VS Code.
+2) Ajouter dans wokwi.toml, sous [wokwi] :
+       rfc2217ServerPort = 4000
+3) Installer Python et PySerial :
+       py -m pip install pyserial
+4) Installer/configurer com0com pour creer une paire virtuelle, par exemple
+   COM10 <-> COM11.
+5) Lancer la simulation et garder son onglet visible.
+6) Lancer le pont fourni :
+       py bridge_wokwi_com.py --tcp-port 4000 --virtual-port COM10 --baud 9600
+7) Dans ANIWORLD, choisir COM11.
+
+Le script bridge_wokwi_com.py transfere les donnees dans les deux sens :
+UID du simulateur vers Qt, puis OK/DENIED de Qt vers le simulateur.
+Ce pont est une option avancee. La simulation ouverte uniquement dans le
+navigateur ne suffit pas a creer directement un port COM pour QSerialPort.
+
+9. Controle de securite / base Oracle
+-------------------------------------
+La seule requete du passage de badge est un SELECT :
+SELECT id_emp, prenom, nom, poste
+FROM employer
+WHERE id_emp = :id_emp
+
+Aucun INSERT, UPDATE, DELETE, CREATE, ALTER ou DROP n'est execute par le
+module RFID.
