@@ -1,0 +1,4 @@
+build/
+build_*/
+*.user
+*.pro.user*
