@@ -15,7 +15,12 @@
 #include "database/oracleconnection.h"
 #include "ui/design.h"
 #include "arduino/arduinousbbadge.h"
-#include "dialogs/scaleweighingdialog.h"
+#include "arduino/arduino.h"
+#include <QDialog>
+#include <QListWidget>
+#include <QTimer>
+#include <QSystemTrayIcon>
+#include <QStyle>
 #include "login/loginwindow.h"
 
 int main(int argc, char **argv) {
@@ -71,14 +76,66 @@ int main(int argc, char **argv) {
     auto *logout = new QPushButton("Se déconnecter");
     header->addWidget(logout);
     StockWidget *stock = nullptr;
-    auto weigh = [&] {
-        if (!window.isVisible() || !stock || usb->detectedPort().isEmpty() || QApplication::activeModalWidget()) return;
-        ScaleWeighingDialog dialog(&window,false,true,usb->detectedPort());
-        if (dialog.exec()==QDialog::Accepted && dialog.confirmedKg()>0)
-            stock->addWeighedArticle(dialog.confirmedKg(),dialog.forExisting());
+    QSystemTrayIcon serviceNotification(&window);
+    serviceNotification.setIcon(app.windowIcon().isNull()
+        ? app.style()->standardIcon(QStyle::SP_MessageBoxInformation)
+        : app.windowIcon());
+    serviceNotification.setToolTip("ANIWORLD - Services");
+    serviceNotification.show();
+    Arduino board;
+    QByteArray serialBuffer;
+    QDialog serviceDialog(&window);
+    serviceDialog.setWindowTitle("Sélection du service");
+    auto *serviceLayout = new QVBoxLayout(&serviceDialog);
+    auto *services = new QListWidget(&serviceDialog);
+    services->addItems(Design::categories().mid(0,5));
+    serviceLayout->addWidget(new QLabel("Bouton 1 : suivant | Bouton 2 : confirmer"));
+    serviceLayout->addWidget(services);
+    serviceDialog.resize(480,300);
+    QTimer connectionTimer;
+    connectionTimer.setInterval(1000);
+    auto connectBoard = [&] {
+        const QString port = usb->detectedPort();
+        if (!window.isVisible() || port.isEmpty() || board.getserial()->portName() != port) {
+            board.close_arduino();
+            serialBuffer.clear();
+        }
+        if (window.isVisible() && !port.isEmpty() && !board.getserial()->isOpen())
+            board.connect_arduino(port);
     };
-    QObject::connect(usb,&QToolButton::clicked,&window,weigh);
-    QObject::connect(usb,&ArduinoUsbBadge::boardAttached,&window,[&]{QTimer::singleShot(0,&window,weigh);});
+    QObject::connect(&connectionTimer,&QTimer::timeout,&window,connectBoard);
+    QObject::connect(usb,&ArduinoUsbBadge::boardAttached,&window,connectBoard);
+    QObject::connect(board.getserial(),&QSerialPort::readyRead,&window,[&] {
+        serialBuffer += board.read_from_arduino();
+        while (serialBuffer.contains('\n')) {
+            const int end = serialBuffer.indexOf('\n');
+            const QByteArray command = serialBuffer.left(end).trimmed();
+            serialBuffer.remove(0,end+1);
+            if (!window.isVisible() || QApplication::activeModalWidget()) continue;
+            if (command == "NEXT") {
+                if (!serviceDialog.isVisible()) {
+                    services->setCurrentRow(0);
+                    serviceDialog.show();
+                    serviceDialog.raise();
+                    serviceDialog.activateWindow();
+                } else services->setCurrentRow((services->currentRow()+1)%services->count());
+            } else if (command == "CONFIRM" && serviceDialog.isVisible() && services->currentItem()) {
+                const QString service = services->currentItem()->text();
+                serviceDialog.hide();
+                if (QSystemTrayIcon::isSystemTrayAvailable() && QSystemTrayIcon::supportsMessages()) {
+                    serviceNotification.showMessage(
+                        "ANIWORLD - Demande de service",
+                        "Un client demande le service : " + service,
+                        QSystemTrayIcon::Information, 10000);
+                }
+                auto *alert = new QMessageBox(QMessageBox::Information,"Alerte système",
+                    "Un client demande le service : " + service,QMessageBox::Ok,&window);
+                alert->setAttribute(Qt::WA_DeleteOnClose);
+                alert->open();
+            }
+        }
+    });
+    connectionTimer.start();
     QObject::connect(&login,&LoginWindow::loginSucceeded,&window,[&](const QString &) {
         if (!Accounts::allows(login.authenticatedRole(),2)) {
             QMessageBox::warning(&login,"Accès au stock","Connectez-vous avec un compte Stock ou Admin.");
@@ -106,6 +163,9 @@ int main(int argc, char **argv) {
     QObject::connect(logout,&QPushButton::clicked,&window,[&] {
         stock->setAlertNotificationsEnabled(false);
         login.showAfterLogout();
+        serviceDialog.hide();
+        board.close_arduino();
+        serialBuffer.clear();
         window.hide();
     });
     login.show();

@@ -10,3 +10,12 @@ Modifications incluses
 Compilation
 Projet Qt 6.7.3 / qmake / MinGW 11.2 : ouvrir gestion_stock.pro dans Qt Creator puis compiler.
 Ce paquet contient les sources et ressources, sans ancien executable ni fichiers temporaires de compilation.
+
+Nouvelle fonction : appel de services Arduino
+- Ouvrir gestion_stock.pro et recompiler avec Qt SerialPort.
+- Televerser arduino/services_usb/services_usb.ino sur Arduino UNO.
+- Bouton 1 entre D4 et GND, bouton 2 entre D5 et GND.
+- Apres connexion au compte Stock/Admin, brancher Arduino. Identifier la carte via le badge si necessaire. Fermer le moniteur serie Arduino IDE.
+- Bouton 1 ouvre la fenetre puis parcourt les cinq services. Bouton 2 confirme et affiche une alerte.
+- Wokwi : copier sketch.ino et diagram.json du dossier arduino/services_aniworld dans un nouveau projet UNO. Le moniteur serie affiche NEXT et CONFIRM. La simulation web seule ne communique pas avec Qt local.
+- L'ouverture automatique de la balance USB est remplacee par la selection de services. Les anciens fichiers balance sont conserves.
