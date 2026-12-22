@@ -10,8 +10,6 @@
 #include "statscurvewidget.h"
 #include "reminderdialog.h"
 #include "emailservice.h"
-#include "coldchain.h"
-#include "coldchaindialog.h"
 #include "vaccination.h"
 #include <QTabWidget>
 
@@ -153,7 +151,6 @@ void MainWindow::setupUI()
     menu->addAction("Fiche animal (PDF)…", this, &MainWindow::onExportPdfClicked);
     menu->addAction("Rendez-vous…", this, &MainWindow::onRdvClicked);
     menu->addAction("Veille sanitaire…", this, &MainWindow::onWatchClicked);
-    menu->addAction(QString::fromUtf8("Frigo vaccins (chaîne du froid)…"), this, &MainWindow::onColdChainClicked);
     menu->addSeparator();
     menu->addAction("Quitter", this, &QWidget::close);
     ui->btnFile->setText("Fichier");
@@ -264,15 +261,6 @@ void MainWindow::setupUI()
     m_btnWatch->setCursor(Qt::PointingHandCursor);
     connect(m_btnWatch, &QPushButton::clicked, this, &MainWindow::onWatchClicked);
     m_btnWatch->show();
-    // Chaîne du froid des vaccins (Arduino) : température du frigo en direct
-    m_btnFrigo = new QPushButton(QString::fromUtf8("🧊  Frigo"), header);
-    m_btnFrigo->setObjectName("btnStatsTop");
-    m_btnFrigo->setCursor(Qt::PointingHandCursor);
-    m_btnFrigo->setToolTip(QString::fromUtf8("Chaîne du froid des vaccins (2-8 °C)"));
-    connect(m_btnFrigo, &QPushButton::clicked, this, &MainWindow::onColdChainClicked);
-    connect(ColdChain::instance(), &ColdChain::changed, this, &MainWindow::updateFrigoButton);
-    QTimer::singleShot(1500, this, []() { ColdChain::instance()->verifierOracle(); });   // colonne MEDICAL.TEMPERATURE présente ?
-    m_btnFrigo->show();
     m_btnReminders->show();
     connect(m_btnReminders, &QPushButton::clicked, this, &MainWindow::onRemindersClicked);
     ui->btnStatsTop->show();
@@ -607,19 +595,17 @@ void MainWindow::layoutUi()
     ui->pageSubtitle->setGeometry(0, 56, qMax(180, leftW - 12), 22);
     ui->btnAdd->setGeometry(pageW - addW, 0, addW, 46);
 
-    // Frigo / Veille / Rappels / Statistiques sit directly under Add.
+    // Veille / Rappels / Statistiques sit directly under Add.
     const int actionGap = 10;
     const int actionW = 118;
     const int actionY = 58, actionH = 38;
-    const int actionTotal = 4 * actionW + 3 * actionGap;
+    const int actionTotal = 3 * actionW + 2 * actionGap;
     const int actionX = pageW - actionTotal;
-    if (m_btnFrigo)
-        m_btnFrigo->setGeometry(actionX, actionY, actionW, actionH);
     if (m_btnWatch)
-        m_btnWatch->setGeometry(actionX + actionW + actionGap, actionY, actionW, actionH);
+        m_btnWatch->setGeometry(actionX, actionY, actionW, actionH);
     if (m_btnReminders)
-        m_btnReminders->setGeometry(actionX + 2 * (actionW + actionGap), actionY, actionW, actionH);
-    ui->btnStatsTop->setGeometry(actionX + 3 * (actionW + actionGap), actionY, actionW, actionH);
+        m_btnReminders->setGeometry(actionX + actionW + actionGap, actionY, actionW, actionH);
+    ui->btnStatsTop->setGeometry(actionX + 2 * (actionW + actionGap), actionY, actionW, actionH);
 
     // The reference screen has no summary chips; keep the toolbar compact.
     ui->chipTotal->hide();
@@ -743,12 +729,10 @@ void MainWindow::updateDetailPanel()
     m_detailContent->hide();           // remplacé par les lignes libellé / valeur
     if (!has) {
         m_detailValues.clear();
-        ColdChain::instance()->setDossier(QString());   // aucun dossier : on vise le dernier dossier
         return;
     }
 
     const MedicalRecord &r = m_records[idx];
-    ColdChain::instance()->setDossier(m_selectedId);   // ce dossier reçoit la température du capteur
     const bool upToDate = r.getStatutVaccination() == "À jour";
 
     m_detailValues = QStringList {
@@ -1314,29 +1298,6 @@ void MainWindow::checkHealthWatch(bool popup)
     }
     if (!HealthWatch::nonVues(HealthWatch::analyser(m_records)).isEmpty())
         onWatchClicked();                              // nouvelle alerte : la fenêtre s'ouvre toute seule
-}
-
-// ---------------------------------------------------------------- Chaîne du froid
-void MainWindow::updateFrigoButton()
-{
-    if (!m_btnFrigo)
-        return;
-    ColdChain *cc = ColdChain::instance();
-    if (cc->etat() == ColdChain::Inconnu) {
-        m_btnFrigo->setText(QString::fromUtf8("🧊  Frigo"));
-        m_btnFrigo->setStyleSheet(QString());
-        return;
-    }
-    m_btnFrigo->setText(QString::fromUtf8("🧊  %1 °C").arg(QLocale(QLocale::French).toString(cc->temperature(), 'f', 1)));
-    m_btnFrigo->setStyleSheet(cc->horsPlage() ? "color:#C45458; font-weight:800;" : "color:#2E8B57; font-weight:800;");
-    m_btnFrigo->setToolTip(cc->horsPlage() ? cc->messageAlerte() : cc->badge());
-}
-
-void MainWindow::onColdChainClicked()
-{
-    ColdChainDialog dialog(this);
-    dialog.exec();
-    updateFrigoButton();
 }
 
 void MainWindow::onWatchClicked()

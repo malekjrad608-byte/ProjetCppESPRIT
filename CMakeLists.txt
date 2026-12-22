@@ -11,8 +11,6 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Svg Sql Network)
-# Chaîne du froid : port série (facultatif ; sans ce module, seule la simulation est disponible)
-find_package(Qt6 QUIET OPTIONAL_COMPONENTS SerialPort)
 
 qt_standard_project_setup()
 
@@ -60,10 +58,6 @@ qt_add_executable(ANIWORLD
     healthwatch.cpp
     healthwatchdialog.h
     healthwatchdialog.cpp
-    coldchain.h
-    coldchain.cpp
-    coldchaindialog.h
-    coldchaindialog.cpp
     reminderdialog.h
     reminderdialog.cpp
     treatmentadvisor.h
@@ -83,10 +77,6 @@ target_link_libraries(ANIWORLD
         Qt::Sql
         Qt::Network
 )
-if(TARGET Qt6::SerialPort)
-    target_link_libraries(ANIWORLD PRIVATE Qt6::SerialPort)
-    target_compile_definitions(ANIWORLD PRIVATE HAVE_SERIALPORT)
-endif()
 
 install(TARGETS ANIWORLD
     BUNDLE  DESTINATION .

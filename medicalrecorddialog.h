@@ -137,6 +137,10 @@ private:
     QString m_recordId;                          // vide = nouveau dossier (généré par la fenêtre principale)
     bool m_editing = false;
     QStringList m_traitementsAuto;   // derniers traitements cochés automatiquement (ne jamais écraser un choix manuel)
+    QString m_diagAuto;              // diagnostic pour lequel ces traitements ont été cochés
+    bool m_diagChoisi = false;       // modification : le vétérinaire a choisi / saisi un diagnostic
+    QString m_diagDossier;           // modification : diagnostic et traitements enregistrés dans le dossier
+    QStringList m_traitementsDossier;
     QDate m_dateFixe = QDate::currentDate();   // jour de consultation imposé (aujourd'hui, ou la date du dossier modifié)
     QMap<QString, QStringList> m_races;
     QMap<QString, MedicalRecord> m_animalsByRef; // dernier dossier connu de chaque animal

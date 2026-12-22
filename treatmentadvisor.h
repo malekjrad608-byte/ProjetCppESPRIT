@@ -17,7 +17,7 @@
 //   - dossiers au diagnostic identique/proche  -> traitements prescrits, classés par fréquence
 //   - même espèce  = poids x1, autre espèce = x0,35 ; même animal = x1,5
 //   - traitements en conflit avec une allergie connue = signalés et classés en dernier
-//   - disponibilité en stock affichée
+//   - produits adaptés au diagnostic présents dans STOCK ; rupture = jamais coché d'office
 //  Les suggestions sont une aide à la décision : le vétérinaire valide toujours.
 // ---------------------------------------------------------------------------
 struct TreatmentSuggestion

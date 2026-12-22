@@ -3,7 +3,6 @@
 #include "rappelsdb.h"
 #include <QSqlDatabase>
 #include "emailservice.h"
-#include "coldchain.h"
 #include "appointmentdialog.h"
 #include "lookupdata.h"
 
@@ -59,19 +58,6 @@ ReminderDialog::ReminderDialog(const QVector<MedicalRecord> &records, QWidget *p
     auto *title = new QLabel(QString::fromUtf8("💉  Rappels vaccinaux"));
     title->setObjectName("cardTitle");
     root->addWidget(title);
-
-    // Chaîne du froid : si le frigo des vaccins est hors de 2-8 °C, on le dit ici avant tout rappel
-    auto *frigo = new QLabel();
-    frigo->setWordWrap(true);
-    frigo->setStyleSheet("background:#FBEAEA; color:#B42318; font-weight:700; border-radius:8px; padding:8px 12px;");
-    auto majFrigo = [frigo]() {
-        const QString m = ColdChain::instance()->messageAlerte();
-        frigo->setText(m);
-        frigo->setVisible(!m.isEmpty());
-    };
-    majFrigo();
-    connect(ColdChain::instance(), &ColdChain::changed, this, majFrigo);
-    root->addWidget(frigo);
 
     m_summary = new QLabel();
     root->addWidget(m_summary);

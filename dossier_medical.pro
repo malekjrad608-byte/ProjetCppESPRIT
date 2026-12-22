@@ -1,11 +1,6 @@
 QT += core gui widgets svg printsupport sql network
 CONFIG += c++17
 
-# Chaîne du froid : lecture de l'Arduino par le port série (si le module Qt SerialPort est installé ; sinon simulation seule)
-qtHaveModule(serialport) {
-    QT += serialport
-    DEFINES += HAVE_SERIALPORT
-}
 TARGET = dossier_medical
 TEMPLATE = app
 
@@ -34,9 +29,7 @@ SOURCES += \
     reminderdialog.cpp \
     treatmentadvisor.cpp \
     groomingcut.cpp \
-    groomingdialog.cpp \
-    coldchain.cpp \
-    coldchaindialog.cpp
+    groomingdialog.cpp
 
 HEADERS += \
     mainwindow.h \
@@ -63,9 +56,7 @@ HEADERS += \
     reminderdialog.h \
     treatmentadvisor.h \
     groomingcut.h \
-    groomingdialog.h \
-    coldchain.h \
-    coldchaindialog.h
+    groomingdialog.h
 
 FORMS += \
     mainwindow.ui

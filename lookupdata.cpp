@@ -24,8 +24,8 @@ static const char *SQL_PROPRIETAIRES =
     "SELECT ID_CLIENT, NOM || ' ' || PRENOM FROM CLIENTS ORDER BY NOM, PRENOM";
 
 static const char *SQL_STOCK =
-    "SELECT ID_ARTICLE, NVL(TRIM(NOM_ARTICLE), 'Article n° ' || ID_ARTICLE), QUANTITE_DISP "
-    "FROM STOCK WHERE QUANTITE_DISP > 0 ORDER BY NOM_ARTICLE, ID_ARTICLE";
+    "SELECT ID_ARTICLE, NVL(TRIM(NOM_ARTICLE), 'Article n° ' || ID_ARTICLE), NVL(QUANTITE_DISP, 0) "
+    "FROM STOCK ORDER BY NOM_ARTICLE, ID_ARTICLE";
 
 // Téléphone du propriétaire (module Clients) : :p = identifiant ou nom complet. A adapter.
 static const char *SQL_TEL_PROPRIETAIRE =

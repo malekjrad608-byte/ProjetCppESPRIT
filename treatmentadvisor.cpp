@@ -77,15 +77,23 @@ const QList<KbEntry> &baseConnaissance()
     return kb;
 }
 
-int stockPour(const QString &nom, const QList<LookupItem> &stock)
+// Article du stock qui correspond à ce traitement (nom identique d'abord, puis nom contenu), sinon nullptr
+const LookupItem *articleStock(const QString &nom, const QList<LookupItem> &stock)
 {
     const QString n = TreatmentAdvisor::normaliser(nom);
+    const LookupItem *proche = nullptr;
     for (const LookupItem &s : stock) {
         const QString sn = TreatmentAdvisor::normaliser(s.label);
-        if (sn == n || sn.contains(n) || n.contains(sn))
-            return s.quantity;
+        if (sn == n) {
+            if (s.quantity > 0)
+                return &s;
+        } else if (!((sn.size() >= 4 && n.contains(sn)) || (n.size() >= 4 && sn.contains(n)))) {
+            continue;
+        }
+        if (!proche || (proche->quantity <= 0 && s.quantity > 0))
+            proche = &s;
     }
-    return -1;     // pas un produit suivi en stock (conseil, régime, ...) ou stock inconnu
+    return proche;     // nullptr : pas un produit suivi en stock (conseil, régime, ...)
 }
 
 } // namespace
@@ -153,7 +161,8 @@ QList<TreatmentSuggestion> TreatmentAdvisor::suggerer(const QString &diagnostic,
         const QString n = it.key();
         for (const QString &al : allergenes)
             if (n.contains(al) || (n.size() >= 4 && al.contains(n))) { s.allergie = true; s.allergene = al; break; }
-        s.stock = stockPour(s.nom, stock);
+        if (const LookupItem *a = articleStock(s.nom, stock))
+            s.stock = a->quantity;
 
         QStringList parts;
         parts << QString("Prescrit dans %1 cas similaire%2 (%3 %)").arg(s.nbCas).arg(s.nbCas > 1 ? "s" : "").arg(s.percent);
@@ -178,10 +187,20 @@ QList<TreatmentSuggestion> TreatmentAdvisor::suggerer(const QString &diagnostic,
                 TreatmentSuggestion s;
                 s.nom = t;
                 s.baseConnaissance = true;
-                s.stock = stockPour(t, stock);
+                s.score = -double(e.traitements.indexOf(t));        // garde l'ordre de la liste de base
+                if (const LookupItem *a = articleStock(t, stock)) {
+                    s.stock = a->quantity;
+                    if (a->quantity > 0)
+                        s.nom = a->label;                           // nom exact de l'article : coché dans la liste du stock
+                    bool deja = false;
+                    for (const auto &o : std::as_const(out)) if (normaliser(o.nom) == normaliser(s.nom)) deja = true;
+                    if (deja) continue;
+                }
                 for (const QString &al : allergenes)
-                    if (key.contains(al) || (key.size() >= 4 && al.contains(key))) { s.allergie = true; s.allergene = al; break; }
-                s.raison = "Proposition de base (pas assez d'historique pour ce diagnostic)";
+                    if (key.contains(al) || normaliser(s.nom).contains(al) || (key.size() >= 4 && al.contains(key))) { s.allergie = true; s.allergene = al; break; }
+                s.raison = s.stock > 0 ? QString("Adapté à ce diagnostic")
+                                       : QString("Proposition de base, à cocher si besoin");
+                if (s.stock < 0) s.raison += QString::fromUtf8(" · pas dans le stock");
                 out << s;
             }
         }
@@ -200,6 +219,7 @@ QList<TreatmentSuggestion> TreatmentAdvisor::suggerer(const QString &diagnostic,
         if (a.allergie != b.allergie) return !a.allergie;                 // allergiques en dernier
         if (a.baseConnaissance != b.baseConnaissance) return !a.baseConnaissance;
         if ((a.stock == 0) != (b.stock == 0)) return a.stock != 0;       // rupture après
+        if (a.baseConnaissance && (a.stock > 0) != (b.stock > 0)) return a.stock > 0;   // disponible d'abord
         if (a.score != b.score) return a.score > b.score;
         return a.nom.localeAwareCompare(b.nom) < 0;
     });

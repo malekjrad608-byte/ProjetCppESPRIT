@@ -49,6 +49,12 @@ CheckableComboBox::CheckableComboBox(QWidget *parent) : QComboBox(parent)
     lineEdit()->setPlaceholderText("Choisir un ou plusieurs traitements");
     lineEdit()->installEventFilter(this);
     view()->viewport()->installEventFilter(this);
+    // Le champ fermé n'affiche que les traitements cochés : QComboBox y recopie sinon la ligne courante
+    // (molette, flèches, Entrée), par exemple « ☐ Vermifuge (35 en stock) » alors que rien n'est coché.
+    connect(lineEdit(), &QLineEdit::textChanged, this, [this](const QString &t) {
+        if (t != checkedValues().join(", "))
+            updateText();
+    });
 }
 
 void CheckableComboBox::clearItems()
@@ -498,7 +504,7 @@ void MedicalRecordDialog::setupUI()
     connect(m_btnApplySuggest, &QPushButton::clicked, this, &MedicalRecordDialog::onApplySuggestions);
     assistLayout->addWidget(m_btnApplySuggest, 0, Qt::AlignLeft);
 
-    QLabel *assistNote = new QLabel("Suggestions basées sur les dossiers déjà enregistrés : le vétérinaire valide toujours.");
+    QLabel *assistNote = new QLabel("Suggestions basées sur le stock et les dossiers déjà enregistrés : le vétérinaire valide toujours.");
     assistNote->setObjectName("panelMeta");
     assistLayout->addWidget(assistNote);
     scrollLayout->addWidget(assistCard);
@@ -510,6 +516,9 @@ void MedicalRecordDialog::setupUI()
     connect(m_suggestTimer, &QTimer::timeout, this, &MedicalRecordDialog::refreshSuggestions);
     auto planifier = [this]() { m_suggestTimer->start(); };
     connect(m_comboDiagnosis, &QComboBox::editTextChanged, this, planifier);
+    const auto diagChoisi = [this]() { m_diagChoisi = true; m_suggestTimer->start(); };
+    connect(m_comboDiagnosis, &QComboBox::activated, this, diagChoisi);                  // choisi dans la liste
+    connect(m_comboDiagnosis->lineEdit(), &QLineEdit::textEdited, this, diagChoisi);     // saisi au clavier
     connect(m_comboSpecies, &QComboBox::currentIndexChanged, this, planifier);
     connect(m_editAnimalRef, &QLineEdit::textChanged, this, planifier);
     connect(m_spinAge, QOverload<int>::of(&QSpinBox::valueChanged), this, planifier);
@@ -721,6 +730,8 @@ void MedicalRecordDialog::fillTreatments()
 
     QStringList inStock;
     for (const LookupItem &t : m_stock) {            // 1) disponibles au centre
+        if (t.quantity <= 0)
+            continue;                                // en rupture : connu de l'assistant, pas proposé ici
         m_comboTreatment->addCheckItem(QString("%1   (%2 en stock)").arg(t.label).arg(t.quantity), t.label);
         inStock << t.label.toLower();
     }
@@ -742,6 +753,7 @@ void MedicalRecordDialog::fillTreatments()
 // ---------------------------------------------------------------- diagnostic intelligent
 void MedicalRecordDialog::refreshSuggestions()
 {
+    const bool autoActif = !m_editing || m_diagChoisi;
     // 1) état de l'animal
     const QStringList etat = TreatmentAdvisor::etatAnimal(
         refAnimal(), m_comboSpecies->currentText(), m_spinAge->value(),
@@ -767,7 +779,7 @@ void MedicalRecordDialog::refreshSuggestions()
         hint->setObjectName("panelMeta");
         m_suggestLayout->addWidget(hint);
         m_btnApplySuggest->hide();
-        if (!m_editing && !m_traitementsAuto.isEmpty()) {          // le diagnostic a changé : on retire l'ancien traitement automatique
+        if (autoActif && !m_traitementsAuto.isEmpty()) {          // le diagnostic a changé : on retire l'ancien traitement automatique
             QStringList actuels = m_comboTreatment->checkedValues();
             std::sort(actuels.begin(), actuels.end());
             QStringList precedents = m_traitementsAuto;
@@ -779,16 +791,23 @@ void MedicalRecordDialog::refreshSuggestions()
         return;
     }
 
-    int nbBase = 0;
+    int nbAuto = 0;
     for (const TreatmentSuggestion &s : list) {
         auto *chk = new QCheckBox(s.nom);
         QFont f = chk->font();
         f.setBold(true);
         chk->setFont(f);
         chk->setProperty("traitement", s.nom);
-        // coché d'office : traitement fréquent, sans allergie, issu de l'historique
-        // (ou, faute d'historique, les 2 premières propositions de base : le nom du traitement apparaît directement)
-        chk->setChecked(!s.allergie && ((!s.baseConnaissance && s.percent >= 50) || (s.baseConnaissance && ++nbBase <= 2)));
+        // Coché d'office, sans allergie ni rupture de stock :
+        //  1) traitement fréquent dans les dossiers enregistrés (MEDICAL.TRAITEMENT) pour ce diagnostic ;
+        //  2) complété, jusqu'à 2 traitements, par un produit adapté au diagnostic et DISPONIBLE dans STOCK.
+        // Une proposition absente du stock et des dossiers reste affichée, mais non cochée.
+        const bool depuisDossiers = !s.baseConnaissance && s.percent >= 50;
+        const bool depuisStock = s.baseConnaissance && s.stock > 0 && nbAuto < 2;
+        const bool coche = !s.allergie && s.stock != 0 && (depuisDossiers || depuisStock);
+        if (coche)
+            ++nbAuto;
+        chk->setChecked(coche);
         auto *why = new QLabel(s.raison);
         why->setObjectName("panelMeta");
         why->setWordWrap(true);
@@ -801,20 +820,30 @@ void MedicalRecordDialog::refreshSuggestions()
     }
     m_btnApplySuggest->show();
 
-    // Le traitement habituel du diagnostic apparaît directement dans le champ « Traitement » (nouveau dossier seulement).
-    // On ne remplace jamais un choix fait à la main : seulement un champ vide ou rempli par l'automatique précédent.
-    if (!m_editing) {
+    // Le traitement compatible avec le diagnostic est coché directement dans le champ « Traitement ».
+    // Nouveau dossier : toujours. Modification : seulement si un diagnostic vient d'être choisi ou saisi.
+    // On ne remplace jamais un choix fait à la main.
+    if (autoActif) {
+        const auto trie = [](QStringList l) { std::sort(l.begin(), l.end()); return l; };
+        const QString diag = TreatmentAdvisor::normaliser(m_comboDiagnosis->currentText());
+        const bool diagDuDossier = m_editing && diag == m_diagDossier;
+
         QStringList proposes;
-        for (QCheckBox *c : std::as_const(m_suggestChecks))
-            if (c->isChecked())
-                proposes << c->property("traitement").toString();
-        QStringList actuels = m_comboTreatment->checkedValues();
-        std::sort(actuels.begin(), actuels.end());
-        QStringList precedents = m_traitementsAuto;
-        std::sort(precedents.begin(), precedents.end());
-        if (actuels.isEmpty() || actuels == precedents) {
+        if (diagDuDossier && !m_traitementsDossier.isEmpty()) {
+            proposes = m_traitementsDossier;              // retour au diagnostic enregistré : son traitement revient
+        } else {
+            for (QCheckBox *c : std::as_const(m_suggestChecks))
+                if (c->isChecked())
+                    proposes << c->property("traitement").toString();
+        }
+
+        const QStringList actuels = trie(m_comboTreatment->checkedValues());
+        const bool decocheALaMain = actuels.isEmpty() && !m_traitementsAuto.isEmpty() && diag == m_diagAuto;
+        const bool ancienDuDossier = m_editing && !diagDuDossier && actuels == trie(m_traitementsDossier);
+        if (!decocheALaMain && (actuels.isEmpty() || actuels == trie(m_traitementsAuto) || ancienDuDossier)) {
             m_comboTreatment->setCheckedValues(proposes);
             m_traitementsAuto = proposes;
+            m_diagAuto = diag;
         }
     }
 }
@@ -995,6 +1024,8 @@ void MedicalRecordDialog::setMedicalRecord(const MedicalRecord& record)
     for (const QString &p : record.getTraitement().split(';', Qt::SkipEmptyParts))
         if (!p.trimmed().isEmpty()) ts << p.trimmed();
     m_comboTreatment->setCheckedValues(ts);
+    m_diagDossier = TreatmentAdvisor::normaliser(record.getDiagnostic());
+    m_traitementsDossier = ts;
 
     m_editVaccinations->setText(record.getVaccinations());
     m_editAllergies->setText(record.getAllergies());

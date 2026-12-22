@@ -2,7 +2,6 @@
 #include "emailservice.h"
 #include "appointment.h"
 #include "treatmentadvisor.h"
-#include "coldchain.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -71,19 +70,6 @@ HealthWatchDialog::HealthWatchDialog(const QVector<MedicalRecord> &records, QWid
     sub->setObjectName("statisticsSubtitle");
     sub->setWordWrap(true);
     root->addWidget(sub);
-
-    // Alerte chaîne du froid (Arduino) : affichée avec les alertes sanitaires
-    auto *frigo = new QLabel();
-    frigo->setWordWrap(true);
-    frigo->setStyleSheet("background:#FBEAEA; color:#B42318; font-weight:700; border-radius:8px; padding:8px 12px;");
-    auto majFrigo = [frigo]() {
-        const QString m = ColdChain::instance()->messageAlerte();
-        frigo->setText(m);
-        frigo->setVisible(!m.isEmpty());
-    };
-    majFrigo();
-    connect(ColdChain::instance(), &ColdChain::changed, this, majFrigo);
-    root->addWidget(frigo);
 
     m_table = new QTableWidget(m_alerts.size(), CCount);
     m_table->setObjectName("statisticsTable");
