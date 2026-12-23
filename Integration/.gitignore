@@ -1,0 +1,25 @@
+# Qt Creator / fichiers generes
+*.pro.user*
+.qtcreator/
+build*/
+debug/
+release/
+Makefile*
+*.o
+*.obj
+*.exe
+*.dll
+moc_*
+ui_*.h
+qrc_*.cpp
+.qmake.stash
+
+# Donnees locales et secrets : jamais sur GitHub
+historique_employes.csv
+historique_rfid.csv
+badges.csv
+mail_config.ini
+hunter_api_key.txt
+oracle.ini
+comptes-aniworld.json
+accounts-local.json

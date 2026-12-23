@@ -1,0 +1,62 @@
+HISTORIQUE DES EMPLOYES - CSV SYNCHRONISE
+==========================================
+
+Fichier : historique_employes.csv
+
+Le fichier contient UNIQUEMENT les colonnes visibles dans le panneau Qt
+"Employes et historique de charge par semaine" :
+
+Employe ; Semaine ; Charge ; Capacite ; Statut ; Poste
+
+Aucune autre donnee personnelle n'est exportee (CIN, adresse, telephone,
+courriel, salaire, date de naissance, etc.).
+
+CONTENU
+-------
+- Une ligne est exportee pour chaque semaine conservee pour chaque employe
+  actuellement present dans Oracle.
+- Si un employe n'a pas encore d'historique, une ligne est creee pour la
+  semaine courante avec sa charge, sa capacite, son statut et son poste.
+- Les dates de semaine sont affichees du lundi au dimanche.
+- Le separateur CSV est le point-virgule ; le fichier est encode en UTF-8
+  avec BOM pour une ouverture correcte dans Excel.
+
+SYNCHRONISATION AUTOMATIQUE
+--------------------------
+1. Au lancement de l'application, apres l'ouverture de la connexion Oracle,
+   les employes existants sont lus et le CSV est rempli.
+2. Apres un ajout reussi, le nouvel employe apparait dans le CSV.
+3. Apres une modification reussie, les donnees de la semaine courante sont
+   actualisees ; les semaines precedentes restent conservees.
+4. Apres une suppression reussie, l'employe supprime disparait du CSV.
+5. Une modification de disponibilite actualise egalement le CSV.
+6. A l'ouverture des statistiques, le snapshot hebdomadaire et le CSV sont
+   actualises.
+
+SOURCE DES DONNEES ET BASE ORACLE
+--------------------------------
+- Les employes actuels sont lus avec SELECT depuis Oracle EMPLOYER.
+- L'historique des semaines precedentes est conserve localement dans
+  historique_charges_hebdomadaires.json, le meme fichier utilise par l'interface.
+- Le CSV est un export local : aucune operation INSERT, UPDATE ou DELETE
+  n'est effectuee dans Oracle par la synchronisation.
+- historique_rfid.csv reste separe et concerne les passages des badges RFID.
+
+EMPLACEMENT DU CSV
+------------------
+- Dans Qt Creator, le programme cherche le dossier contenant ANIWORLD2.pro
+  et met a jour historique_employes.csv dans ce dossier source. Ainsi, le
+  fichier CSV fourni dans le ZIP sera lui-meme actualise apres le lancement.
+- Si le dossier source n'est pas detecte (version installee/deployee), le
+  fichier est enregistre a cote de ANIWORLD2.exe.
+
+IMPORTANT
+---------
+Le CSV inclus dans le ZIP contient uniquement les en-tetes, car les vrais
+noms et donnees doivent provenir de la base Oracle de l'utilisateur. Apres
+avoir lance l'application et etabli la connexion Oracle, le fichier est
+rempli automatiquement avec les employes reels.
+
+Les entrees historiques des semaines precedentes restent conservees dans le
+JSON. La vue CSV ne reprend que les employes actuellement presents dans
+Oracle : un employe supprime disparait donc du CSV.

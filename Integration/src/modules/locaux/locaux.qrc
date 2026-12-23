@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/locaux">
+    <file alias="style.qss">ressources/style.qss</file>
+    <file alias="images/logo.png">ressources/images/logo.png</file>
+    <file alias="images/chevron.png">ressources/images/chevron.png</file>
+  </qresource>
+</RCC>
