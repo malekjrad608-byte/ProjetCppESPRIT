@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/designer">
+    <file alias="stockExportButton.png">assets/stockExportButton.png</file>
+  </qresource>
+</RCC>

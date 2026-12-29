@@ -1,0 +1,9 @@
+<RCC>
+  <qresource prefix="/employes">
+    <file alias="style.qss">ressources/style.qss</file>
+    <file alias="logo.png">ressources/logo.png</file>
+    <file alias="arrow.svg">ressources/arrow.svg</file>
+    <file alias="arrow-up.svg">ressources/arrow-up.svg</file>
+    <file alias="check.png">ressources/check.png</file>
+  </qresource>
+</RCC>

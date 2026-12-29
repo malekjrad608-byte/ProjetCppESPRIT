@@ -1,0 +1,9 @@
+{
+ "version":1,"author":"ANIWORLD","editor":"wokwi",
+ "parts":[
+ {"type":"wokwi-arduino-uno","id":"uno","top":120,"left":0,"attrs":{}},
+ {"type":"wokwi-pushbutton-6mm","id":"next","top":0,"left":30,"attrs":{"color":"green","label":"SUIVANT","key":"N"}},
+ {"type":"wokwi-pushbutton-6mm","id":"confirm","top":0,"left":180,"attrs":{"color":"blue","label":"CONFIRMER","key":"C"}}
+ ],
+ "connections":[["uno:4","next:1.l","green",[]],["uno:5","confirm:1.l","blue",[]],["next:2.l","uno:GND.1","black",[]],["confirm:2.l","uno:GND.2","black",[]]],"dependencies":{}
+}
