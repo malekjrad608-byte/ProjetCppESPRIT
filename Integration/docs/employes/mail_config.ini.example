@@ -1,4 +1,0 @@
-# Optional. Copy to mail_config.ini next to ANIWORLD2.exe. Overrides mailconfig.h.
-user = ANIWORLD440@gmail.com
-password = abcd efgh ijkl mnop
-name = ANIWORLD
